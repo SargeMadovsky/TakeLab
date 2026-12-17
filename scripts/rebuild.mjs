@@ -10,11 +10,11 @@ const s=c.state
 if(c.version!==1||!s||!Number.isInteger(s.a)||!Number.isInteger(s.b)||s.a<0||s.b<=s.a||s.b>=c.frames.length||c.frames.length>3601||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||s.fixes.length>200)throw Error('Invalid .take.json')
 if(flag==='--resolve'){
  if(!c.samples||c.samples.length!==c.frames.length)throw Error('No original video landmarks')
- c=solve(c.samples,c.aspect,c.fps,c.name)
+ c=solve(c.samples,c.aspect,c.fps,c.name,c.solver??1)
 }
 const frames=edit(c,s).slice(s.a,s.b+1)
 const motion={version:1,name:c.name,source:c.source,fps:c.fps,bones,frames}
-const report=review(frames,s,c.fps)
+const report=review(frames,s,c.fps,c.rejected)
 mkdirSync(dir)
 writeFileSync(join(dir,'Motion.json'),JSON.stringify(motion))
 writeFileSync(join(dir,'QA.json'),JSON.stringify(report,null,2))

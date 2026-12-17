@@ -74,8 +74,57 @@ export function demo(){
  return {version:1,name:'Jab_01',source:'demo',fps:30,frames}
 }
 function median(values){const a=values.slice().sort((a,b)=>a-b);return a[Math.floor(a.length/2)]}
-export function solve(samples,aspect,fps,name){
- const out=[], good=samples.filter(Boolean)
+// Reject short breaks in a low-confidence track before interpolation.
+// Raw landmarks are always retained for inspection and a fresh solve.
+function filterTrack(samples,aspect,fps){
+ const tracks=samples.map((s,k)=>{
+   if(!s)return null
+   const mid=i=>mix(v(...s.image[i].slice(0,2)),v(...s.image[i+1].slice(0,2))).multiply(v(aspect,-1,1))
+   const hips=mid(23),chest=mid(11)
+   return {s,k,hips,axis:sub(chest,hips).normalize()}
+ }).filter(Boolean)
+ const filtered=samples.slice()
+ // A simultaneous implausible jump of both wrists in an inverted, low
+ // confidence track often signals a limb swap. Reacquire only a few frames
+ // later, after the hip axis agrees with the last reliable direction.
+ for(let i=1;i<tracks.length-1;i++){
+   const a=tracks[i-1],b=tracks[i]
+   if(!filtered[a.k]||b.k!==a.k+1||a.axis.y>-.5||b.s.score>=.7)continue
+   const distance=j=>xy(b.s,j).distanceTo(xy(a.s,j))
+   function xy(s,j){return v(s.image[j][0]*aspect,-s.image[j][1],0)}
+   const trunk=xy(a.s,11).distanceTo(xy(a.s,23))
+   if(trunk<.06 || Math.min(distance(15),distance(16))<trunk*1.25)continue
+   const facing=s=>s.world[23][2]-s.world[24][2]
+   const start=facing(a.s)
+   if(Math.abs(start)<.1)continue
+   for(let j=i+1;j<tracks.length && tracks[j].k-a.k<=fps*.2;j++){
+     const end=tracks[j]
+     if(start*facing(end.s)>.015 && end.axis.y>-.4){
+       // Keep genuine fast reaches when torso tracking remains consistent.
+       const suspect=tracks.slice(i,j)
+       if(!suspect.some(t=>start*facing(t.s)<.005)||suspect.some(t=>t.s.score>=.7))break
+       for(let n=i;n<j;n++)filtered[tracks[n].k]=null
+       break
+     }
+   }
+ }
+ for(let i=1;i<tracks.length;i++){
+   const a=tracks[i-1],b=tracks[i],c=tracks[i+1]
+   const gap=(b.k-a.k)/fps
+   // A track that leaves at one edge can reappear on a different object.
+   if(gap<.35 && Math.abs(a.hips.x-b.hips.x)>.65*aspect && b.s.score<.7){
+     filtered[b.k]=null
+   }else if(c && (c.k-a.k)/fps<.2 && a.axis.dot(c.axis)>.1 &&
+     a.axis.dot(b.axis)<-.45 && b.axis.dot(c.axis)<-.45 && b.s.score<.7){
+     filtered[b.k]=null
+   }
+ }
+ return filtered.some(Boolean)?filtered:samples
+}
+
+export function solve(samples,aspect,fps,name,solver=2){
+ const observations=solver===2?filterTrack(samples,aspect,fps):samples
+ const out=[], good=observations.filter(Boolean)
  if(!good.length)throw Error('Человек не найден. Проверьте, что он целиком в кадре.')
  // Scale from image-space torso length. Perspective and camera travel are unknown.
  const xy=(s,i)=>v(s.image[i][0]*aspect,-s.image[i][1],0)
@@ -83,10 +132,15 @@ export function solve(samples,aspect,fps,name){
  const origin=center(good[0],23)
  const scale=.46/Math.max(.055,median(good.map(s=>center(s,11).distanceTo(center(s,23)))))
  const prev={}
- for(const s of samples){
+ for(const s of observations){
  if(!s){out.push(null);continue}
  const a=s.world.map(([x,y,z])=>v(x,-y,-z)),pel=mix(a[23],a[24]),ch=mix(a[11],a[12]),ears=mix(a[7],a[8])
- const torso=sub(ch,pel),base=frame(sub(a[23],a[24]),mix(up,torso.clone().normalize(),.4),prev.base)
+ const torso=sub(ch,pel),axisY=torso.clone().normalize()
+ // Preserve the upright prior during ordinary steps. Release it progressively
+ // during inversion, otherwise hips never turn beyond the horizontal.
+ const t=solver===2?Math.max(0,Math.min(1,(.65-axisY.y)/1.2)):0
+ const inversion=t*t*(3-2*t)
+ const base=frame(sub(a[23],a[24]),mix(up,axisY,.4+.6*inversion),prev.base)
  const upper=frame(sub(a[11],a[12]),torso,prev.upper)
  prev.base=base;prev.upper=upper
  let r=bones.map(()=>q())
@@ -103,8 +157,10 @@ export function solve(samples,aspect,fps,name){
  r[j+1]=toward(j+1,a[25+k],a[27+k],base.clone().multiply(r[j]))
  const footDir=sub(a[31+k],a[29+k])
  const footFrame=frame(up.clone().cross(footDir),up.clone(),base)
- const footRot=footFrame.multiply(turn(-Math.atan2(footDir.y,Math.hypot(footDir.x,footDir.z))-.18,0,0))
+ const footRot=footFrame.clone().multiply(turn(-Math.atan2(footDir.y,Math.hypot(footDir.x,footDir.z))-.18,0,0))
  r[j+2]=base.clone().multiply(r[j]).multiply(r[j+1]).invert().multiply(footRot)
+ // A foot in the air has no measured contact normal. Follow the shin during a roll.
+ if(inversion)r[j+2].slerp(q(),inversion)
  }
  const delta=sub(center(s,23),origin).multiplyScalar(scale)
  out.push({rot:r.map(b=>b.toArray()),root:[delta.x,0,0],hip:[0,delta.y,0],score:s.score})
@@ -118,15 +174,34 @@ export function solve(samples,aspect,fps,name){
  last=k
  }
  for(let k=last+1;k<out.length;k++)out[k]={...out[last],score:0}
- return {version:1,name,source:'video',fps,frames:out,samples,aspect}
+ const rejected=observations.flatMap((s,k)=>!s&&samples[k]?[k]:[])
+ return {version:1,name,source:'video',fps,frames:out,samples,aspect,solver,rejected}
 }
 function blend(a,b,t){return {root:mix(v(...a.root),v(...b.root),t).toArray(),hip:mix(v(...a.hip),v(...b.hip),t).toArray(),score:a.score,rot:a.rot.map((r,i)=>q().fromArray(r).slerp(q().fromArray(b.rot[i]),t).toArray())}}
+// Explicit operator-supplied pose keys are an optional, reversible layer.
+function guidedFrames(frames,keys){
+ if(!Array.isArray(keys)||keys.length<2||keys.length>frames.length)throw Error('Ошибка опорных поз')
+ const raw=frames.slice()
+ for(let n=0;n<keys.length;n++){
+   const b=keys[n],a=keys[n-1]
+   const vector=(v,k)=>Array.isArray(v)&&v.length===k&&v.every(Number.isFinite)
+   if(!Number.isInteger(b.k)||b.k<0||b.k>=frames.length||(a&&a.k>=b.k)||
+      !vector(b.root,3)||!vector(b.hip,3)||!Array.isArray(b.rot)||b.rot.length!==bones.length||
+      !b.rot.every(r=>vector(r,4)&&Math.abs(Math.hypot(...r)-1)<.0001))throw Error('Ошибка опорной позы')
+   if(!a)continue
+   for(let k=a.k;k<=b.k;k++)raw[k]={...blend(a,b,(k-a.k)/(b.k-a.k)),score:frames[k].score}
+ }
+ return raw
+}
 export function edit(clip,state){
  const {smooth,stationary,lift,fixes}=state
- const raw=clip.frames
+ const raw=state.poseKeys&&state.guided!==false?guidedFrames(clip.frames,state.poseKeys):clip.frames
+ const keys=state.guided!==false&&state.poseKeys
+ const first=keys&&keys[0].k,last=keys&&keys.at(-1).k
  const result=raw.map((f,i)=>{
  let x=blend(f,f,0),weight=1
  for(let k=1;k<=smooth;k++)for(const n of [i-k,i+k])if(raw[n]){
+ if(keys && (i>=first && i<=last)!==(n>=first && n<=last))continue
  const w=Math.exp(-2*k*k/((smooth+.2)**2));weight+=w;x=blend(x,raw[n],w/weight)
  }
  x.hip[1]+=lift/100

@@ -2,12 +2,12 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TakeLab 0.2 · Студия движения</title>
+<title>TakeLab 0.2.1 · Студия движения</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <header>
  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m4 6 24 0 -5 6H10L4 6Zm12 6v16M7 17l9 11 9-11"/></svg>TakeLab</div>
- <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.2</span>
+ <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.2.1</span>
  <span class="push" id="local">● &nbsp; Локально</span>
  <button id="load">Открыть проект</button><input id="proj" type="file" accept=".json" hidden>
  <button id="save">Сохранить</button>
@@ -33,7 +33,7 @@
   <div id="stage">
    <div id="note">МАНЕКЕН</div><div id="measure"></div>
    <div id="info">Перетаскивание — поворот &nbsp; · &nbsp; Колесо — масштаб &nbsp; · &nbsp; Shift — сдвиг</div>
-   <div class="sceneTools"><label><input id="grid" type="checkbox" checked>Сетка</label>
+   <div class="sceneTools"><label title="Смещать камеру вместе с движением по горизонтали"><input id="follow" type="checkbox">Следить</label><label><input id="grid" type="checkbox" checked>Сетка</label>
     <label>Фон<input id="background" type="color" value="#202939"></label></div>
   </div>
  </div>
@@ -60,12 +60,17 @@
   <div class="row"><button id="chooseModel">＋ &nbsp; Загрузить GLB</button><button id="unload" disabled>Выгрузить</button></div>
   <strong id="modelName">Стандартный манекен</strong><div class="msg" id="stats">GLB со встроенными текстурами и скелетом в T-позе.</div>
   <button id="mapping" disabled>Скелет · Сопоставить кости</button>
-  <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div></div>
+  <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div>
+   <label><input type="checkbox" id="alignLimbs" checked>Уточнять оси конечностей</label>
+   <label><input type="checkbox" id="surface">Контакт с полом по мешу</label>
+   <div class="msg" id="contactHint" hidden>Только для движений без полёта. На каждом кадре нижняя точка модели касается пола. Подъём таза компенсируется.</div>
+  </div>
  </article></details>
  <details open><summary>03 &nbsp; Обработка</summary><article>
   <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
   <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
   <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
+  <label id="guideSwitch" hidden><input type="checkbox" id="guided">Ручные опорные позы</label>
   <label><input type="checkbox" id="raw">Показать движение до правок</label>
  </article></details>
  <details open><summary>04 &nbsp; Правки в выделении</summary><article>

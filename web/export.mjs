@@ -1,5 +1,5 @@
 // Keep original buffers, skins, inverse binds and encoded textures byte for byte.
-// Only channels for driven joints are baked. Shared timestamps include both endpoints.
+// Only driven joints are baked. Extra support keys keep interpolated poses grounded.
 function pack(json,parts,size) {
   const text=new TextEncoder().encode(JSON.stringify(json))
   const n=Math.ceil(text.length/4)*4
@@ -42,15 +42,17 @@ export async function exportGLB(model,solver,frames,fps,name,withMesh=true) {
   json.accessors??=[]
   const animation={name,samplers:[],channels:[],extras:{fps,frames:frames.length}}
   json.animations=[animation]
-  function append(array,type,range={}) {
+  function append(array,type,range={},count=frames.length) {
     const bufferView=json.bufferViews.push({buffer:0,byteOffset:size,byteLength:array.byteLength})-1
     size+=array.byteLength
     parts.push(array)
-    return json.accessors.push({bufferView,componentType:5126,type,count:frames.length,...range})-1
+    return json.accessors.push({bufferView,componentType:5126,type,count,...range})-1
   }
   const times=Float32Array.from(frames,(_,i)=>i/fps)
   const input=append(times,'SCALAR',{min:[0],max:[times.at(-1)]})
   const tracks=[]
+  const support=solver.refineContact?{times:[],values:[]}:null
+  let previous
   for (const slot of solver.slots) {
     const j=slot.joint,node=remap?remap.get(j.id):j.id
     const def=json.nodes[node]
@@ -59,6 +61,10 @@ export async function exportGLB(model,solver,frames,fps,name,withMesh=true) {
       Object.assign(def,{rotation:j.rotation.toArray(),translation:j.position.toArray(),scale:j.scale.toArray()})
     }
     for (const path of slot.position?['rotation','translation']:['rotation']) {
+      if(support&&slot===solver.slots[0]&&path==='translation'){
+        support.node=node
+        continue
+      }
       const rotation=path==='rotation'
       const width=rotation?4:3
       const array=new Float32Array(frames.length*width)
@@ -80,7 +86,25 @@ export async function exportGLB(model,solver,frames,fps,name,withMesh=true) {
       }
       if (width===4 && dot<0) for (let i=p;i<p+4;i++) array[i]*=-1
     }
-    if (k%240===239) await new Promise(resolve=>setTimeout(resolve,0))
+    if(support){
+      const current=solver.slots.map(s=>({rotation:s.rotation.clone(),position:s.position?.clone()}))
+      const add=(t,v)=>{
+        support.times.push(t/fps)
+        support.values.push(v.x,v.y,v.z)
+      }
+      if(previous)solver.refineContact(previous,current,(time,pos)=>add(k-1+time,pos))
+      add(k,current[0].position)
+      previous=current
+    }
+    if ((k+1)%(support?4:24)===0) await new Promise(resolve=>setTimeout(resolve,0))
+  }
+  if(support){
+    const t=Float32Array.from(support.times),v=Float32Array.from(support.values)
+    if(!v.every(Number.isFinite))throw Error('Некорректная высота опоры')
+    const time=t.length===frames.length?input:append(t,'SCALAR',{min:[0],max:[t.at(-1)]},t.length)
+    const output=append(v,'VEC3',{},t.length)
+    const sampler=animation.samplers.push({input:time,output,interpolation:'LINEAR'})-1
+    animation.channels.push({sampler,target:{node:support.node,path:'translation'}})
   }
   json.buffers[0]={byteLength:size}
   return pack(json,parts,size)

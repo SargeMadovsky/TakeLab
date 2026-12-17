@@ -29,7 +29,7 @@ function skeleton(model) {
 export function viewer(el){
  const scene=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,.001,1000)
  const perspective=new T.PerspectiveCamera(38,1,.001,1000)
- let cam=ortho,model,solver,overlay,mode='dummy',last,span=1
+ let cam=ortho,model,solver,overlay,mode='dummy',last,span=1,following=false
  const dummy=new T.Group(),target=new T.Group()
  scene.add(dummy,target)
  const gl=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
@@ -93,7 +93,15 @@ export function viewer(el){
  perspective.aspect=w/h
  cam.updateProjectionMatrix();render()
  }
+ function followScale(){
+   return mode==='dummy'||!solver?1:mode==='compare'?(1+solver.scale)/2:solver.scale
+ }
  function pose(f){
+ if(following&&last&&mode!=='rest'&&(mode==='dummy'||solver||!model)){
+   const factor=followScale()
+   focus.x+=(f.root[0]-last.root[0])*factor
+   focus.z+=(f.root[2]-last.root[2])*factor
+ }
  last=f
  const skel=mode==='bones'&&!model
  dummy.visible=mode==='dummy'||skel||mode==='compare'
@@ -129,7 +137,12 @@ export function viewer(el){
    const aspect=el.clientWidth/Math.max(1,el.clientHeight)
    const width=Math.abs(dims.x*Math.cos(az))+Math.abs(dims.z*Math.sin(az))
    const height=Math.abs(dims.y*Math.cos(elv))+Math.abs(Math.sin(elv))*(Math.abs(dims.x*Math.sin(az))+Math.abs(dims.z*Math.cos(az)))
-   zoom=T.MathUtils.clamp(Math.max(height,width/aspect,dims.y*.7)*1.25,.05,400)
+   if(following&&mode!=='rest'){
+     focus.y=Math.max(focus.y,.66*followScale())
+     if(mode==='dummy'||solver||!model)focus.x=last.root[0]*followScale()
+   }
+   const margin=following&&mode!=='rest'?Math.max(1.98,2.6/aspect)*followScale():0
+   zoom=T.MathUtils.clamp(Math.max(margin,Math.max(height,width/aspect,dims.y*.7)*1.25),.05,400)
    size()
  }
  function setMode(next){
@@ -152,7 +165,7 @@ export function viewer(el){
    span=Math.max(1.45,1.45*(solver?.scale||1))
  }
  new ResizeObserver(()=>size()).observe(el)
- el.onpointerdown=e=>{el.setPointerCapture(e.pointerId)}
+ el.onpointerdown=e=>{if(e.target===gl.domElement)el.setPointerCapture(e.pointerId)}
  el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId)){
  if(e.shiftKey){
    const d=zoom/el.clientHeight
@@ -162,18 +175,18 @@ export function viewer(el){
  else{az-=e.movementX*.012;elv=Math.max(-1.5,Math.min(1.5,elv+e.movementY*.009))}render()
  }}
  el.onwheel=e=>{e.preventDefault();zoom=T.MathUtils.clamp(zoom*Math.exp(e.deltaY*.001),.05,400);size()}
- return {pose,attach,setMode,fit,
+ return {pose,attach,setMode,fit,follow(value){following=value;fit()},
  projection(value){cam=value==='perspective'?perspective:ortho;size()},
  grid(visible){floor.visible=visible;render()},
  view(a){az=a==='top'?0:Number(a)*Math.PI/180;elv=a==='top'?Math.PI/2-.0001:0;render()},
  reset(){az=.35;elv=.12;fit()},
  sheet(frames){
- const saved=last,visible=floor.visible
+ const saved=last,visible=floor.visible,savedFocus=focus.clone()
  const canvas=document.createElement('canvas'),n=frames.length,cols=Math.min(8,n)
  canvas.width=256*cols;canvas.height=256*Math.ceil(n/cols)
  const ctx=canvas.getContext('2d');floor.visible=false;gl.setPixelRatio(1);size(256,256)
  try{frames.forEach((f,i)=>{pose(f);ctx.drawImage(gl.domElement,256*(i%cols),256*Math.floor(i/cols))})}
- finally{floor.visible=visible;gl.setPixelRatio(Math.min(2,devicePixelRatio));size();pose(saved)}
+ finally{floor.visible=visible;gl.setPixelRatio(Math.min(2,devicePixelRatio));size();pose(saved);focus.copy(savedFocus);render()}
  return canvas
  }}
 }

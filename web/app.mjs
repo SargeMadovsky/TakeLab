@@ -20,7 +20,8 @@ function frame(i){
  const f=($('raw').checked?clip.frames:processed)[cursor]
  stage.pose(f)
  $('time').textContent=String(cursor).padStart(4,'0')+'  /  '+(cursor/clip.fps).toFixed(2)+' с'
- $('measure').textContent=clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
+ const guided=st.poseKeys&&st.guided!==false&&!$('raw').checked&&cursor>=st.poseKeys[0].k&&cursor<=st.poseKeys.at(-1).k
+ $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
  syncVideo()
 }
 function syncVideo(){
@@ -54,8 +55,10 @@ function update(){
  $('smVal').textContent=st.smooth+' кадр.';$('hiVal').textContent=st.lift+' см'
  $('range').textContent=st.a+' — '+st.b+'  ·  '+((st.b-st.a)/clip.fps).toFixed(3)+' с  ·  '+clip.fps+' fps'
  const sel=clip.frames.slice(st.a,st.b+1),lost=sel.filter(f=>!f.score).length,low=sel.filter(f=>f.score&&f.score<.65).length
- $('quality').textContent=clip.source==='demo'?'Синтетическое движение':'Пропуски '+lost+' · низкая видимость '+low
+ const rejected=clip.rejected?.filter(i=>i>=st.a&&i<=st.b).length||0
+ $('quality').textContent=clip.source==='demo'?'Синтетическое движение':'Пропуски '+(lost-rejected)+(rejected?' · отброшено '+rejected:'')+' · низкая видимость '+low
  $('quality').className=lost||low?'warn':''
+ if(st.poseKeys&&st.guided!==false&&!$('raw').checked)$('quality').textContent+=' · ручные позы '+st.poseKeys.filter(p=>p.k>=st.a&&p.k<=st.b).length
  $('edits').textContent=st.fixes.length?st.fixes.map(c=>bones[c.bone].name+' ['+c.a+'–'+c.b+'] '+(c.deg?c.deg.join('/'):'опора')).join(' · '):'Выделите интервал кнопками начала и конца. Опора фиксирует лодыжку сдвигом тела.'
  $('undo').disabled=!st.fixes.length
  draw();frame(cursor)
@@ -63,6 +66,7 @@ function update(){
 function valid(c,s){
  const v=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
  if(c.version!==1||!Number.isInteger(c.fps)||c.fps<1||c.fps>120||!Array.isArray(c.frames)||c.frames.length<2||c.frames.length>3601||!c.frames.every(f=>v(f.root,3)&&v(f.hip,3)&&f.rot.length===22&&f.rot.every(r=>v(r,4)&&Math.abs(Math.hypot(...r)-1)<.01)&&Number.isFinite(f.score)))throw Error('Неподдерживаемый файл движения')
+ if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
  if(s){
  const interval=x=>Number.isInteger(x.a)&&Number.isInteger(x.b)&&x.a>=0&&x.a<=x.b&&x.b<c.frames.length
  if(!interval(s)||s.a===s.b||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||!Number.isFinite(s.lift)||!Array.isArray(s.fixes)||s.fixes.length>200||!s.fixes.every(x=>interval(x)&&Number.isInteger(x.bone)&&x.bone>=1&&x.bone<22&&(x.type==='plant'||(x.type==='joint'&&v(x.deg,3)))))throw Error('Ошибка параметров правки')
@@ -70,8 +74,11 @@ function valid(c,s){
 }
 function init(c,s){
  valid(c,s);pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones?0:2,lift:0,stationary:false,fixes:[]}
+ $('guideSwitch').hidden=!st.poseKeys
+ $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
  $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'ДЕМО':'ЗАПИСЬ';$('scrub').max=c.frames.length-1;cursor=st.a;update()
+ if($('follow').checked||st.poseKeys){$('follow').checked=!!st.poseKeys;stage.follow($('follow').checked)}
 }
 function tick(now){
  if(playing){
@@ -90,9 +97,11 @@ $('scrub').oninput=e=>{pause();frame(+e.target.value)}
 $('in').onclick=()=>{pause();st.a=Math.min(cursor,st.b-1);update()};$('out').onclick=()=>{pause();st.b=Math.max(cursor,st.a+1);update()}
 $('all').onclick=()=>{pause();st.a=0;st.b=clip.frames.length-1;update()}
 for(const k of ['smooth','lift','stationary'])$(k).oninput=()=>{st.smooth=+$('smooth').value;st.lift=+$('lift').value;st.stationary=$('stationary').checked;update()}
-$('raw').onchange=()=>{frame(cursor);if($('raw').checked)status('Просмотр исходной позы. Экспорт всегда включает правки.')}
+$('guided').onchange=()=>{st.guided=$('guided').checked;$('raw').checked=false;update()}
+$('raw').onchange=()=>{update();if($('raw').checked)status('Просмотр исходной позы. Экспорт всегда включает правки.')}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>stage.view(b.dataset.view))
 $('home').onclick=stage.reset
+$('follow').onchange=()=>stage.follow($('follow').checked)
 function fix(c){pause();if(st.fixes.length>=200)return status('Лимит правок',true);st.fixes.push({...c,a:st.a,b:st.b});$('raw').checked=false;update();status('Правка применена. Кнопка «Весь клип» восстановит границы экспорта.')}
 $('apply').onclick=()=>fix({type:'joint',bone:+$('bone').value,deg:['rx','ry','rz'].map(id=>Math.max(-180,Math.min(180,+$(id).value||0)))})
 document.querySelectorAll('[data-foot]').forEach(b=>b.onclick=()=>fix({type:'plant',bone:+b.dataset.foot}))
@@ -104,14 +113,16 @@ function motion(){
  return {version:1,name:clip.name,source:clip.source,fps:clip.fps,bones,frames:processed.slice(st.a,st.b+1)}
 }
 $('motion').onclick=()=>save(new Blob([JSON.stringify(motion())]),'_Motion.json')
-$('qa').onclick=()=>save(new Blob([JSON.stringify(review(motion().frames,st,clip.fps),null,2)]),'_QA.json')
+$('qa').onclick=()=>save(new Blob([JSON.stringify(review(motion().frames,st,clip.fps,clip.rejected),null,2)]),'_QA.json')
 $('save').onclick=()=>save(new Blob([JSON.stringify({...clip,state:st,character:characters.project()})]),'.take.json')
 $('load').onclick=()=>$('proj').click()
 $('proj').onchange=async e=>{
  try{
  const file=e.target.files[0];if(!file)return
  if(file.size>48000000)throw Error('Файл больше 48 МБ')
- const c=JSON.parse(await file.text());valid(c,c.state);loaded=false;video.hidden=true;$('split').hidden=true;splitVideo(false)
+ const c=JSON.parse(await file.text());valid(c,c.state)
+ if(c.state?.poseKeys)edit(c,{...c.state,guided:true})
+ loaded=false;video.hidden=true;$('split').hidden=true;splitVideo(false)
  if(video.src){video.onerror=video.onloadeddata=null;URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load()}
  $('track').disabled=true;$('source').textContent='Проект открыт. Исходное видео не встроено.'
  init(c,c.state);status('Движение загружено');characters.restore(c.character)
@@ -126,7 +137,7 @@ $('videoFile').onchange=e=>{
  const ok=video.duration>0&&video.duration<=60
  $('source').textContent=file.name+' · '+video.videoWidth+' × '+video.videoHeight+' · '+video.duration.toFixed(2)+' с'
  $('track').disabled=!ok;video.hidden=false;$('split').hidden=false;splitVideo(false)
- if(ok && clip.source==='video' && clip.name===sourceName && Math.abs(video.duration-clip.frames.length/clip.fps)<=1/clip.fps){
+ if(ok && clip.source==='video' && clip.name===sourceName && Math.abs(video.duration-clip.frames.length/clip.fps)<=2/clip.fps){
  loaded=true;syncVideo();status('Исходное видео синхронизировано с проектом.');return
  }
  status(ok?'Видео открыто. Извлеките движение для замены текущего клипа.':'Нужен фрагмент до 60 секунд',!ok)
@@ -146,7 +157,9 @@ $('track').onclick=async()=>{
  if(abort)throw Error('Обработка остановлена')
  $('progress').value=i/n;status('Извлечение позы · '+i+' / '+n)
  })
- loaded=true;init(c);status('Проверьте участки с низкой видимостью и пропусками на временной шкале.')
+ loaded=true;init(c)
+ const weak=c.frames.filter(f=>f.score<.65).length
+ status(weak>c.frames.length/2?'Низкая видимость более чем в половине клипа. Проверьте перевороты и обрежьте выходы из кадра.':'Проверьте участки с низкой видимостью и пропусками на временной шкале.',weak>c.frames.length/2)
  }catch(e){status(e.message,true);console.error(e)}finally{
  busy=false;for(const k of ['load','choose','bake','fps'])$(k).disabled=false
  $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)
@@ -157,7 +170,7 @@ $('bake').onclick=async()=>{
  try{
  status('Blender записывает ключи и экспортирует скелет…')
  const data=motion()
- const r=await fetch('/bake',{method:'POST',headers:{'X-TakeLab':'1','Content-Type':'application/json'},body:JSON.stringify({motion:data,qa:review(data.frames,st,clip.fps)})})
+ const r=await fetch('/bake',{method:'POST',headers:{'X-TakeLab':'1','Content-Type':'application/json'},body:JSON.stringify({motion:data,qa:review(data.frames,st,clip.fps,clip.rejected)})})
  if(!r.ok)throw Error('Blender не завершил экспорт. Проверьте окно запуска. HTTP '+r.status)
  save(await r.blob(),'_3D.zip');status('В архиве — Take.fbx, Take.blend, Motion.json и QA.json')
  }catch(e){status(e.message,true)}finally{$('bake').disabled=false;$('load').disabled=false;$('choose').disabled=false;$('track').disabled=video.hidden||!video.duration||video.duration>60}

@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Matrix4,Matrix3} from './vendor/three.module.js'
 import {bones} from './rig.mjs'
+import {floorSampler} from './contact.mjs'
 
 const rotation = matrix=>new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix)).normalize()
 function checkScale(matrix) {
@@ -9,10 +10,12 @@ function checkScale(matrix) {
 }
 
 // All cached matrices are in the original glTF scene, independent of camera and display offsets.
-export function createRetarget(mapped) {
+export function createRetarget(mapped,{contactModel=null,align=true}={}) {
   const point=i=>new Vector3().setFromMatrixPosition(mapped[i].world)
   const line=(a,b)=>point(b).sub(point(a))
   const up=line(1,5).normalize(), left=line(15,7).normalize()
+  // Anatomical offsets of the head must not tilt the floor of an upright rig.
+  if(align && up.y>.985)up.set(0,1,0)
   const forward=left.clone().cross(up)
   if (forward.lengthSq()<.1) throw Error('Проверьте положение плеч, головы и таза')
   forward.normalize()
@@ -23,6 +26,15 @@ export function createRetarget(mapped) {
   const scale=(length(10)+length(18))/(2*(bones[10].head[1]-bones[12].head[1]))
   if (!Number.isFinite(scale)||scale<1e-6) throw Error('Проверьте соответствие костей ног')
   const tPose=[7,8,15,16].every(i=>line(i,i+1).normalize().dot(left)*(i<14?1:-1)>.94)
+  // A rotation delta alone preserves small bind-pose bends (notably knees).
+  // Align the actual joint-to-joint direction, preserving twist and bone length.
+  const correction=bones.map(()=>new Quaternion())
+  if(align)for(const i of [7,8,10,11,15,16,18,19]){
+    const rest=line(i,i+1).normalize()
+    const canonical=new Vector3(...bones[i+1].head).sub(new Vector3(...bones[i].head)).normalize().applyQuaternion(basis)
+    if(rest.dot(canonical)>.94)correction[i].setFromUnitVectors(rest,canonical)
+  }
+  for(const i of [9,17])correction[i].copy(correction[i-1])
   const source=bones.map(()=>new Quaternion()), delta=bones.map(()=>new Quaternion())
   const slots=[]
   mapped.forEach((joint,i)=>{
@@ -38,11 +50,13 @@ export function createRetarget(mapped) {
   })
   const root=new Vector3(),hip=new Vector3(),pivot=up.clone().multiplyScalar(scale*bones[1].head[1])
   const scratch=new Quaternion()
+  const height=contactModel?floorSampler(contactModel,slots,up):null
+  const vertical=up.clone().applyMatrix3(slots[0].vectorInv)
   function sample(frame) {
     for (let i=0;i<bones.length;i++) {
       const q=source[i].fromArray(frame.rot[i]).normalize()
       if (i) q.premultiply(source[bones[i].parent])
-      delta[i].copy(basis).multiply(q).multiply(inverse)
+      delta[i].copy(basis).multiply(q).multiply(inverse).multiply(correction[i])
     }
     root.fromArray(frame.root).multiplyScalar(scale).applyQuaternion(basis)
     hip.fromArray(frame.hip).multiplyScalar(scale).applyQuaternion(basis)
@@ -54,6 +68,7 @@ export function createRetarget(mapped) {
       q.multiply(delta[s.i]).multiply(s.rest).normalize()
       if (s.position) s.position.copy(s.i===0?root:hip).applyMatrix3(s.vectorInv).add(s.joint.position)
     }
+    if(height)slots[0].position.addScaledVector(vertical,-height(frame))
     return slots
   }
   function apply(frame) {
@@ -62,5 +77,25 @@ export function createRetarget(mapped) {
       if (s.position) s.joint.node.position.copy(s.position)
     }
   }
-  return {scale,tPose,basis,slots,apply,sample}
+  // GLB players interpolate local joints, so the lowest vertex can change
+  // between two supported poses. Only the translation track needs extra keys.
+  function refineContact(a,b,emit) {
+    function subdivide(left,right,start,end,depth){
+      const time=(start+end)/2
+      for(let i=0;i<slots.length;i++){
+        const s=slots[i]
+        s.rotation.slerpQuaternions(a[i].rotation,b[i].rotation,time)
+        if(s.position)s.position.lerpVectors(a[i].position,b[i].position,time)
+      }
+      const pos=slots[0].position.lerpVectors(left,right,.5)
+      const dy=height(null)
+      if(Math.abs(dy)<.0005*scale)return
+      const mid=pos.clone().addScaledVector(vertical,-dy)
+      if(depth<5)subdivide(left,mid,start,time,depth+1)
+      emit(time,mid)
+      if(depth<5)subdivide(mid,right,time,end,depth+1)
+    }
+    subdivide(a[0].position,b[0].position,0,1,1)
+  }
+  return {scale,tPose,basis,slots,apply,sample,refineContact:height?refineContact:null}
 }

@@ -1,9 +1,11 @@
 import {bones,fk} from './rig.mjs'
-export function review(frames,s,fps){
+export function review(frames,s,fps,rejected=[]){
 const report={firstSourceFrame:s.a,lastSourceFrame:s.b,fps,total:frames.length,noDetection:[],visibilityBelow065:[],rotationStepsOver45deg:[],feetMinHeightCm:[],plantDriftCm:[]}
+if(s.poseKeys&&s.guided!==false)report.manualPoseKeys=s.poseKeys.map(p=>p.k).filter(k=>k>=s.a&&k<=s.b)
+if(rejected.length)report.rejected=rejected.filter(k=>k>=s.a&&k<=s.b)
 const poses=frames.map(fk)
 frames.forEach((f,k)=>{
- if(!f.score)report.noDetection.push(s.a+k)
+ if(!f.score){if(!report.rejected?.includes(s.a+k))report.noDetection.push(s.a+k)}
  else if(f.score<.65)report.visibilityBelow065.push(s.a+k)
  if(k)f.rot.forEach((q,j)=>{
  const angle=360/Math.PI*Math.acos(Math.min(1,Math.abs(q.reduce((a,x,i)=>a+x*frames[k-1].rot[j][i],0))))

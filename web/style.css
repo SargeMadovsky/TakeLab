@@ -13,7 +13,7 @@ main{grid-template-columns:minmax(0,1fr) 326px;grid-template-rows:minmax(0,1fr)}
 #stage canvas{display:block;position:absolute;inset:0}
 #workspace video{width:39%;height:100%;max-height:none;object-fit:contain;background:#080a0e}
 #note{color:#d4ddea}
-#info{max-width:calc(100% - 200px);line-height:1.4}
+#info{max-width:calc(100% - 290px);line-height:1.4}
 .sceneTools{position:absolute;display:flex;gap:13px;bottom:12px;right:18px;background:#191f2add;border-radius:6px;padding:4px 9px;font-size:12px}
 .sceneTools label{gap:4px;cursor:pointer}
 #background{padding:0;width:25px;height:22px;cursor:pointer;border:0;background:none}
