@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TakeLab 0.2 · Студия движения</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<header>
+ <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m4 6 24 0 -5 6H10L4 6Zm12 6v16M7 17l9 11 9-11"/></svg>TakeLab</div>
+ <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.2</span>
+ <span class="push" id="local">● &nbsp; Локально</span>
+ <button id="load">Открыть проект</button><input id="proj" type="file" accept=".json" hidden>
+ <button id="save">Сохранить</button>
+ <button id="bake" title="Канонический скелет TakeLab без модели">TakeLab · FBX + Blender</button>
+ <button id="exportModel" class="prime" disabled>↓ &nbsp; GLB · Модель и движение</button>
+</header>
+<main>
+<section id="viewer">
+ <div class="bar toolbar">
+  <b id="title">Jab_01</b><small id="kind">ДЕМО</small><span class="push"></span>
+  <select id="mode" aria-label="Режим просмотра">
+   <option value="dummy">Манекен</option><option value="character" disabled>Персонаж</option>
+   <option value="bones">Только скелет</option><option value="overlay" disabled>Персонаж + скелет</option>
+   <option value="rest" disabled>Исходная поза</option><option value="compare" disabled>Сравнение</option>
+  </select>
+  <select id="projection" aria-label="Проекция"><option value="orthographic">Орто</option><option value="perspective">Перспектива</option></select>
+  <button data-view="0">Спереди</button><button data-view="180">Сзади</button>
+  <button data-view="90">Слева</button><button data-view="-90">Справа</button>
+  <button data-view="top">Сверху</button><button data-view="45" title="Три четверти">¾</button>
+  <button id="fit">В центр</button><button id="home" title="Исходный ракурс">Сброс</button>
+ </div>
+ <div id="workspace">
+  <div id="stage">
+   <div id="note">МАНЕКЕН</div><div id="measure"></div>
+   <div id="info">Перетаскивание — поворот &nbsp; · &nbsp; Колесо — масштаб &nbsp; · &nbsp; Shift — сдвиг</div>
+   <div class="sceneTools"><label><input id="grid" type="checkbox" checked>Сетка</label>
+    <label>Фон<input id="background" type="color" value="#202939"></label></div>
+  </div>
+ </div>
+ <div class="timeline">
+  <div class="bar">
+   <button id="back" aria-label="Предыдущий кадр">‹</button><button id="play" class="prime" aria-label="Пуск или пауза">▶︎</button><button id="next" aria-label="Следующий кадр">›</button>
+   <strong id="time"></strong><select id="speed" aria-label="Скорость"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option></select>
+   <span class="push"></span><button id="in">[ Начало</button><button id="out">Конец ]</button><button id="all">Весь клип</button>
+  </div>
+  <div id="strip"><canvas id="wave"></canvas><input id="scrub" type="range" min="0" value="0" aria-label="Кадр"></div>
+  <div class="ruler"><span id="range"></span><span id="quality"></span></div>
+ </div>
+</section>
+<aside>
+ <details open><summary>01 &nbsp; Исходник</summary><article>
+  <input id="videoFile" type="file" accept="video/*" hidden><button id="choose">＋ &nbsp; Загрузить видео</button>
+  <div id="monitor" hidden><video id="video" muted playsinline hidden></video></div>
+  <div class="msg" id="source">Демо создано программно. Снимите одного человека в полный рост.</div>
+  <div class="row"><select id="fps" aria-label="Частота анализа"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select><button id="track" disabled>Извлечь движение</button></div>
+  <button id="split" hidden>Видео рядом с 3D</button><progress hidden id="progress"></progress>
+ </article></details>
+ <details open><summary>02 &nbsp; Персонаж</summary><article>
+  <input id="modelFile" type="file" accept=".glb" hidden>
+  <div class="row"><button id="chooseModel">＋ &nbsp; Загрузить GLB</button><button id="unload" disabled>Выгрузить</button></div>
+  <strong id="modelName">Стандартный манекен</strong><div class="msg" id="stats">GLB со встроенными текстурами и скелетом в T-позе.</div>
+  <button id="mapping" disabled>Скелет · Сопоставить кости</button>
+  <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div></div>
+ </article></details>
+ <details open><summary>03 &nbsp; Обработка</summary><article>
+  <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
+  <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
+  <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
+  <label><input type="checkbox" id="raw">Показать движение до правок</label>
+ </article></details>
+ <details open><summary>04 &nbsp; Правки в выделении</summary><article>
+  <select id="bone" aria-label="Кость для правки"></select>
+  <div class="row angles"><label>X°<input type="number" id="rx" value="0"></label><label>Y°<input type="number" id="ry" value="0"></label><label>Z°<input type="number" id="rz" value="0"></label></div>
+  <div class="row"><button id="apply">Повернуть</button><button id="undo">Отменить</button></div>
+  <div class="row"><button data-foot="12">Опора L</button><button data-foot="20">Опора R</button></div>
+  <div class="msg" id="edits"></div>
+ </article></details>
+ <details open><summary>05 &nbsp; Диагностика и экспорт</summary><article>
+  <div class="msg">Скелет TakeLab · без модели</div>
+  <div class="row"><button id="motion">Motion.json</button><button id="qa">QA.json</button></div>
+  <button id="exportRig" disabled>GLB · скелет персонажа с движением</button>
+  <div class="msg">Для экспорта вместе с мешем и текстурами нажмите «GLB · Модель и движение» вверху.</div>
+  <div class="row"><select id="rate" aria-label="Частота спрайтов"><option>8</option><option selected>12</option><option>15</option><option>24</option></select> fps<button id="sheet">PNG-лист</button></div>
+  <div class="msg">Текущий вид · 256 × 256 · до 128 кадров на прозрачном фоне.</div>
+ </article></details>
+</aside>
+</main>
+<div id="status" role="status">Готово</div>
+<dialog id="mapDialog" aria-labelledby="mapTitle">
+ <div class="row"><h2 id="mapTitle">Сопоставление костей</h2><button id="closeMap">Готово</button></div>
+ <div class="actions">
+  <button id="autoMap">Автоматически</button><button id="clearMap">Сбросить</button>
+  <button id="saveMap">Сохранить профиль</button><button id="openMap">Загрузить профиль</button>
+  <input id="profileFile" type="file" accept=".json" hidden>
+ </div>
+ <p id="mapStatus" role="status"></p>
+ <div id="mapRows"></div>
+ <p class="msg">Для поворота плеч и таза проверьте стороны актёра. Root и Hips назначайте разным костям. Конфликт означает повтор или нарушение иерархии.</p>
+</dialog>
+<script type="module" src="app.mjs"></script>
+</html>

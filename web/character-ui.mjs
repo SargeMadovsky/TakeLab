@@ -1,0 +1,182 @@
+import {bones} from './rig.mjs'
+import {loadCharacter} from './character.mjs'
+import {autoMap,inspectMap,profile,restoreProfile} from './mapping.mjs'
+import {createRetarget} from './retarget.mjs'
+import {exportGLB} from './export.mjs'
+
+const $=id=>document.getElementById(id)
+const messages={ok:'Найдена',ambiguous:'Неоднозначно',conflict:'Конфликт',missing:'Нужно назначить',optional:'Необязательная'}
+
+export function characterUI(stage,{status,save,pause,motion}) {
+  let model,map,solver,pending,exporting=false,loadId=0
+  const mode=$('mode'),dialog=$('mapDialog')
+  function show(value) {
+    mode.value=value
+    stage.setMode(value)
+    $('note').textContent=value==='compare'?'МАНЕКЕН   /   ПЕРСОНАЖ':mode.selectedOptions[0].text.toUpperCase()
+  }
+  mode.onchange=()=>show(mode.value)
+  $('projection').onchange=e=>stage.projection(e.target.value)
+  $('grid').onchange=e=>stage.grid(e.target.checked)
+  $('background').oninput=e=>$('stage').style.background=e.target.value
+  $('fit').onclick=stage.fit
+  $('mapping').onclick=()=>{pause();dialog.showModal()}
+  $('closeMap').onclick=()=>dialog.close()
+  $('autoMap').onclick=()=>{map=autoMap(model.joints);refresh()}
+  $('clearMap').onclick=()=>{map={ids:bones.map(()=>null),ambiguous:new Set()};refresh()}
+  $('saveMap').onclick=()=>save(new Blob([JSON.stringify(profile(model,map),null,2)]),'.mapping.json')
+  $('openMap').onclick=()=>$('profileFile').click()
+  $('profileFile').onchange=async e=>{
+    const file=e.target.files[0]
+    if (!file) return
+    e.target.value=''
+    try {
+      if (file.size>100000) throw Error('Слишком большой профиль')
+      map=restoreProfile(model,JSON.parse(await file.text()))
+      refresh()
+    } catch(error) {
+      $('mapStatus').className='error'
+      $('mapStatus').textContent=error.message
+    }
+  }
+
+  function buildRows() {
+    const rows=$('mapRows')
+    rows.replaceChildren()
+    if (!model?.skinned) return
+    const choices=document.createElement('select')
+    choices.add(new Option('— Не назначена —',''))
+    for (const j of model.joints) choices.add(new Option(j.name+'  ·  '+j.id,j.id))
+    bones.forEach(({name},i)=>{
+      const row=document.createElement('label'),select=choices.cloneNode(true)
+      select.setAttribute('aria-label',name)
+      select.onchange=()=>{
+        map.ids[i]=select.value===''?null:Number(select.value)
+        map.ambiguous.delete(i)
+        refresh()
+      }
+      row.append(name,select,document.createElement('span'))
+      rows.append(row)
+    })
+  }
+
+  function refresh(preferred) {
+    let message='Только просмотр. Для переноса движения нужен риг и меш с привязкой к костям.'
+    solver=null
+    if (model?.skinned) {
+      const {states,ready,mapped}=inspectMap(model.joints,map)
+      const count=states.filter(s=>s==='ok').length
+      Array.from($('mapRows').children).forEach((row,i)=>{
+        row.dataset.state=states[i]
+        row.querySelector('select').value=map.ids[i]??''
+        row.querySelector('span').textContent=messages[states[i]]
+      })
+      message=count+' из '+bones.length+' костей. '
+      if (ready) {
+        try {
+          solver=createRetarget(mapped)
+          message+='Масштаб движения ×'+Number(solver.scale.toPrecision(4))+'.'
+          if (!solver.tPose) message+=' Руки вне T-позы. Для A-позы возможна ошибка углов, нужна калибровка в 3D-редакторе.'
+          if (states.includes('ambiguous')) message+=' Проверьте неоднозначные кости.'
+        } catch(error) {message+=error.message}
+      } else message+=states.includes('conflict')?'Исправьте конфликты.':'Назначьте обязательные кости.'
+      $('mapStatus').textContent=message
+      $('mapStatus').className=solver?'':'error'
+    }
+    $('stats').textContent=model?'Костей '+model.joints.length+'  ·  Мешей '+model.meshes+'  ·  С привязкой '+model.skinned:
+      pending?'Выберите GLB из проекта. Профиль проверится при загрузке.':'GLB со встроенными текстурами и скелетом в T-позе.'
+    $('modelName').textContent=model?.name??pending?.name??'Стандартный манекен'
+    $('diagnosis').textContent=message
+    $('diagnosis').className='msg '+(!solver?'error':solver.tPose?'good':'warn')
+    $('retarget').hidden=!model
+    $('mapping').disabled=!model?.skinned
+    $('unload').disabled=!model&&!pending
+    for (const option of mode.options) {
+      const v=option.value
+      option.disabled=({dummy:false,bones:!!model&&!model.skinned,character:!model,overlay:!model?.skinned,
+        rest:!model,compare:!solver})[v]
+    }
+    $('exportRig').disabled=$('exportModel').disabled=!solver||exporting
+    stage.attach(model,solver)
+    const next=preferred||mode.value
+    show(mode.querySelector('[value="'+next+'"]').disabled?(model?'character':'dummy'):next)
+  }
+  function install(next,stored) {
+    const old=model
+    model=next
+    pending=null
+    map=model?autoMap(model.joints):null
+    let message=model?'Модель загружена':'Стандартный манекен'
+    if (model && stored?.profile) {
+      try {
+        map=restoreProfile(model,stored.profile)
+        message='Профиль проекта восстановлен'
+      } catch {
+        message='Профиль проекта несовместим. Выполнено новое автоматическое сопоставление.'
+      }
+    }
+    buildRows()
+    refresh(model?'character':'dummy')
+    if (old && old!==model) old.dispose()
+    status(message)
+  }
+  $('unload').onclick=()=>{loadId++;install(null)}
+  $('chooseModel').onclick=()=>$('modelFile').click()
+  $('modelFile').onchange=async e=>{
+    const file=e.target.files[0]
+    if (!file) return
+    e.target.value=''
+    pause()
+    const id=++loadId
+    $('chooseModel').disabled=true
+    status('Чтение GLB…')
+    try {
+      const next=await loadCharacter(await file.arrayBuffer(),file.name)
+      if (id!==loadId) return next.dispose()
+      install(next,pending)
+    } catch(error) {
+      status('Ошибка GLB. '+error.message,true)
+    } finally {$('chooseModel').disabled=false}
+  }
+
+  async function bake(withMesh) {
+    if (!solver||exporting) return
+    pause()
+    const data=motion()
+    exporting=true
+    $('exportRig').disabled=$('exportModel').disabled=true
+    status('Запись ключей GLB…')
+    try {
+      const blob=await exportGLB(model,solver,data.frames,data.fps,data.name,withMesh)
+      save(blob,withMesh?'_character.glb':'_rig.glb',data.name)
+      status((withMesh?'Персонаж':'Иерархия без меша')+' · '+data.frames.length+' кадров · '+data.fps+' fps')
+    } catch(error) {status(error.message,true)}
+    finally {
+      exporting=false
+      $('exportRig').disabled=$('exportModel').disabled=!solver
+    }
+  }
+  $('exportRig').onclick=()=>bake(false)
+  $('exportModel').onclick=()=>bake(true)
+  return {
+    project() {
+      return model?{version:1,name:model.name,profile:model.skinned?profile(model,map):undefined}:pending
+    },
+    restore(stored) {
+      loadId++
+      pending=stored?.version===1?stored:null
+      if (!pending && !model) refresh('dummy')
+      if (!pending) return
+      if (model && (model.signature===pending.profile?.signature || (!pending.profile&&model.name===pending.name))) {
+        install(model,pending)
+      } else {
+        const old=model
+        model=null
+        buildRows()
+        refresh('dummy')
+        old?.dispose()
+        status('Проект открыт. Загрузите исходную модель '+pending.name)
+      }
+    }
+  }
+}

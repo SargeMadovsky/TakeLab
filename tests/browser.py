@@ -1,0 +1,194 @@
+"""Run against the random loopback URL printed by Start-Windows.cmd."""
+from pathlib import Path
+import argparse
+import json
+import zipfile
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+EX = ROOT / 'examples'
+parser = argparse.ArgumentParser()
+parser.add_argument('url')
+parser.add_argument('out', type=Path)
+parser.add_argument('--browser', choices=['chromium', 'firefox'], default='chromium')
+parser.add_argument('--video', type=Path, help='Optional local video instead of the recorded demo')
+args = parser.parse_args()
+out = args.out.resolve()
+out.mkdir(parents=True, exist_ok=False)
+errors = []
+
+def download(button, name):
+    with page.expect_download(timeout=90000) as dl:
+        page.click('#'+button)
+    path=out/name
+    dl.value.save_as(path)
+    return path
+
+def model(kind):
+    page.set_input_files('#modelFile', EX/'characters'/(kind+'.glb'))
+    page.wait_for_function("!document.querySelector('#chooseModel').disabled")
+    assert page.inner_text('#modelName')==kind+'.glb', page.inner_text('#status')
+
+def scrub(i):
+    page.eval_on_selector('#scrub',"(s,i)=>{s.value=i;s.dispatchEvent(new Event('input'))}",i)
+
+def shot(name):
+    page.screenshot(path=out/(name+'.png'))
+
+def open_take(path):
+    page.set_input_files('#proj',path)
+    page.wait_for_function("document.querySelector('#source').textContent.startsWith('Проект открыт')")
+
+with sync_playwright() as p:
+    flags=['--enable-unsafe-swiftshader','--log-file='+str(out/'chromium.log')]
+    browser=getattr(p,args.browser).launch(args=flags if args.browser=='chromium' else [])
+    page=browser.new_page(viewport=dict(width=1920,height=1080))
+    page.set_default_timeout(10000)
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    def check_url(route):
+        url=route.request.url
+        if url.startswith((args.url.rstrip('/')+'/', 'blob:', 'data:')):
+            route.continue_()
+        else:
+            errors.append(url)
+            route.abort()
+    page.route('**/*',check_url)
+    page.goto(args.url)
+    page.wait_for_selector('#stage canvas')
+    assert '30 fps' in page.inner_text('#range')
+    open_take(EX/'Jab_01.take.json')
+    page.click('#next')
+    assert '0001' in page.inner_text('#time')
+    scrub(42)
+    model('long')
+    assert page.is_enabled('#exportModel')
+    page.set_input_files('#modelFile',dict(name='ошибка.glb',mimeType='model/gltf-binary',buffer=b'invalid'))
+    page.wait_for_function("document.querySelector('#status').textContent.includes('Ошибка GLB')")
+    assert page.inner_text('#modelName')=='long.glb' and page.is_enabled('#exportModel')
+    page.select_option('#mode','compare')
+    shot('comparison')
+    page.click('#mapping')
+    assert page.locator('#mapRows select').count()==22
+    assert page.locator('[data-state=optional]').count()==1
+    shot('profile')
+    profile=download('saveMap','long.mapping.json')
+    page.select_option('[aria-label=LeftHand]',page.input_value('[aria-label=RightHand]'))
+    assert page.is_disabled('#exportModel')
+    assert page.locator('[data-state=conflict]').count()>=2
+    page.click('#clearMap')
+    assert page.locator('[data-state=missing]').count()==15
+    page.set_input_files('#profileFile',profile)
+    page.wait_for_function("!document.querySelector('#exportModel').disabled")
+    page.select_option('[aria-label=LeftToes]','')
+    page.click('#closeMap')
+    project=download('save','long.take.json')
+    assert json.loads(project.read_text())['character']['profile']['bones']['LeftToes'] is None
+    page.click('#unload')
+    assert page.input_value('#mode')=='dummy'
+    page.set_input_files('#proj',project)
+    page.wait_for_function("document.querySelector('#modelName').textContent==='long.glb'")
+    model('long')
+    assert not page.input_value('[aria-label=LeftToes]')
+    model('static')
+    assert page.is_disabled('#mapping') and page.is_disabled('#exportModel')
+    assert 'риг' in page.inner_text('#diagnosis')
+    model('axes')
+    page.click('#mapping')
+    page.set_input_files('#profileFile',profile)
+    page.wait_for_function("document.querySelector('#mapStatus').textContent.includes('другого скелета')")
+    page.click('#autoMap')
+    page.click('#closeMap')
+    assert '22 из 22' in page.inner_text('#diagnosis')
+    page.set_viewport_size(dict(width=2560,height=1440))
+    scrub(42)
+    page.select_option('#mode','overlay')
+    page.click('[data-view="0"]')
+    shot('front')
+    assert page.evaluate('document.body.scrollWidth<=innerWidth && document.body.scrollHeight<=innerHeight')
+    page.set_viewport_size(dict(width=1440,height=900))
+    page.wait_for_function("document.body.scrollHeight<=innerHeight && document.querySelector('#scrub').getBoundingClientRect().bottom<=innerHeight")
+    page.wait_for_function("document.querySelector('#stage canvas').clientHeight===document.querySelector('#stage').clientHeight")
+    for mode,view in [('rest','0'),('bones','180'),('character','-90'),('character','90'),('overlay','top'),('compare','45')]:
+        page.select_option('#mode',mode)
+        page.click('[data-view="'+view+'"]')
+        page.click('#fit')
+        shot(mode+view)
+    page.select_option('#projection','perspective')
+    page.click('#home')
+    page.click('#grid')
+    page.locator('#background').fill('#342734')
+    shot('perspective')
+    page.select_option('#mode','character')
+    glb=download('exportModel','Jab.glb')
+    page.set_input_files('#modelFile',glb)
+    page.wait_for_function("document.querySelector('#modelName').textContent==='Jab.glb'")
+    assert page.is_enabled('#exportModel')
+    print('Models, mapping, profile, cameras, project and GLB OK',flush=True)
+    archive=download('bake','Take.zip')
+    with zipfile.ZipFile(archive) as z:
+        assert set(z.namelist())=={'Motion.json','QA.json','Take.fbx','Take.blend'}
+        assert json.loads(z.read('QA.json'))['total']==91
+        assert json.loads(z.read('Motion.json'))['fps']==30
+        z.extractall(out)
+    scrub(10)
+    page.click('#in')
+    scrub(22)
+    page.click('#out')
+    page.check('#stationary')
+    page.fill('#rx','15')
+    page.click('#apply')
+    page.click('[data-foot="12"]')
+    motion=json.loads(download('motion','short.json').read_text())
+    assert len(motion['frames'])==13 and all(f['root']==[0,0,0] for f in motion['frames'])
+    qa=json.loads(download('qa','short-qa.json').read_text())
+    assert qa['total']==13 and qa['firstSourceFrame']==10 and qa['plantDriftCm']
+    page.click('#undo')
+    download('exportRig','rig.glb')
+    download('exportModel','short.glb')
+    sheet=download('sheet','sheet.png').read_bytes()
+    assert int.from_bytes(sheet[16:20],'big')==5*256
+    assert int.from_bytes(sheet[20:24],'big')==256
+    print('ZIP, trim, edits, JSON, PNG and GLB OK',flush=True)
+    page.reload()
+    page.set_viewport_size(dict(width=1280,height=800))
+    page.wait_for_selector('#stage canvas')
+    if args.video:
+        page.set_input_files('#videoFile',args.video)
+    else:
+        page.click('#grid')
+        page.click('[data-view="45"]')
+        page.evaluate((ROOT/'tests/record.js').read_text())
+    page.wait_for_function("!document.querySelector('#track').disabled")
+    page.select_option('#fps','24')
+    page.click('#track')
+    page.wait_for_function("document.querySelector('#progress').hidden",timeout=240000)
+    assert '24 fps' in page.inner_text('#range'),page.inner_text('#status')
+    print('Capture',page.inner_text('#range'),page.inner_text('#quality'),flush=True)
+    model('standard')
+    page.click('#split')
+    scrub(3)
+    page.click('#in')
+    scrub(15)
+    page.click('#out')
+    page.select_option('#speed','.5')
+    page.click('#play')
+    page.wait_for_function("Number(document.querySelector('#scrub').value)<15")
+    page.click('#play')
+    assert 3<=int(page.input_value('#scrub'))<=15
+    scrub(5)
+    scrub(13)
+    page.wait_for_function("!document.querySelector('#video').seeking && Math.abs(document.querySelector('#video').currentTime-13/24)<0.001")
+    shot('capture')
+    take=json.loads(download('save','capture.take.json').read_text())
+    assert take['source']=='video' and len(take['frames'])==len(take['samples']) and any(take['samples'])
+    download('exportModel','capture.glb')
+    assert not errors,errors
+    print('Local video, MediaPipe, sync and export OK',flush=True)
+    open_take(out/'Motion.json')
+    assert page.input_value('#smooth')=='0'
+    assert page.is_hidden('#video') and page.input_value('#scrub')=='0'
+    page.click('#unload')
+    page.select_option('#mode','bones')
+    assert page.is_disabled('#exportModel')
+    assert not errors,errors
+    browser.close()
