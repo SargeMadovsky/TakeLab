@@ -1,4 +1,5 @@
 import {Vector3 as V, Quaternion as Q, Matrix4, Euler} from './vendor/three.module.js'
+import {findRoll,solveRoll,tagSupport} from './roll.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -122,8 +123,8 @@ function filterTrack(samples,aspect,fps){
  return filtered.some(Boolean)?filtered:samples
 }
 
-export function solve(samples,aspect,fps,name,solver=2){
- const observations=solver===2?filterTrack(samples,aspect,fps):samples
+export function solve(samples,aspect,fps,name,solver=3,evidence){
+ const observations=solver>=2?filterTrack(samples,aspect,fps):samples
  const out=[], good=observations.filter(Boolean)
  if(!good.length)throw Error('Человек не найден. Проверьте, что он целиком в кадре.')
  // Scale from image-space torso length. Perspective and camera travel are unknown.
@@ -138,7 +139,7 @@ export function solve(samples,aspect,fps,name,solver=2){
  const torso=sub(ch,pel),axisY=torso.clone().normalize()
  // Preserve the upright prior during ordinary steps. Release it progressively
  // during inversion, otherwise hips never turn beyond the horizontal.
- const t=solver===2?Math.max(0,Math.min(1,(.65-axisY.y)/1.2)):0
+ const t=solver>=2?Math.max(0,Math.min(1,(.65-axisY.y)/1.2)):0
  const inversion=t*t*(3-2*t)
  const base=frame(sub(a[23],a[24]),mix(up,axisY,.4+.6*inversion),prev.base)
  const upper=frame(sub(a[11],a[12]),torso,prev.upper)
@@ -175,7 +176,39 @@ export function solve(samples,aspect,fps,name,solver=2){
  }
  for(let k=last+1;k<out.length;k++)out[k]={...out[last],score:0}
  const rejected=observations.flatMap((s,k)=>!s&&samples[k]?[k]:[])
- return {version:1,name,source:'video',fps,frames:out,samples,aspect,solver,rejected}
+ const clip={version:1,name,source:'video',fps,frames:out,samples,aspect,solver,rejected}
+ if(solver===3){
+   const roll=findRoll(samples,aspect,fps,rejected)
+   if(roll){
+     const data=typeof evidence==='function'?evidence(roll):evidence
+     const built=solveRoll(clip,bones,fk,roll,data?.contour)
+     if(built){
+       const {a,b}=roll
+       clip.analysis=roll
+       if(data)clip.evidence=data
+       // Preserve the trajectory of an existing take at both joins.
+       const start=out[a].root[0]-built[a].root[0]
+       const end=built[b].root[0]+start-out[b].root[0]
+       for(let k=b+1;k<out.length;k++)out[k]={...out[k],root:[out[k].root[0]+end,0,0]}
+       const holdLeft=a<fps*.35&&out.slice(0,a).every(f=>f.score<.65)
+       const holdRight=out.length-1-b<fps*.4&&out.slice(b+1).every(f=>f.score<.65)
+       const fade=Math.max(1,fps*.14)
+       for(let k=a;k<=b;k++){
+         built[k].root[0]+=start
+         const w=Math.min(1,holdLeft?1:(k-a)/fade,holdRight?1:(b-k)/fade)
+         const source=k>b-fade?{...out[k],root:[out[k].root[0]+end,0,0]}:out[k]
+         out[k]=blend(source,built[k],w)
+       }
+       for(let k=0;k<out.length;k++){
+         if(!(holdLeft&&k<a||holdRight&&k>b))continue
+         if(out[k].score)rejected.push(k)
+         out[k]={...out[k<a?a:b],score:0}
+       }
+       rejected.sort((a,b)=>a-b)
+     }
+   }
+ }
+ return clip
 }
 function blend(a,b,t){return {root:mix(v(...a.root),v(...b.root),t).toArray(),hip:mix(v(...a.hip),v(...b.hip),t).toArray(),score:a.score,rot:a.rot.map((r,i)=>q().fromArray(r).slerp(q().fromArray(b.rot[i]),t).toArray())}}
 // Explicit operator-supplied pose keys are an optional, reversible layer.
@@ -222,5 +255,7 @@ export function edit(clip,state){
  }
  }
  const start=result[state.a].root
- return result.map(x=>({...x,root:stationary?[0,0,0]:sub(v(...x.root),v(...start)).toArray()}))
+ const frames=result.map(x=>({...x,root:stationary?[0,0,0]:sub(v(...x.root),v(...start)).toArray()}))
+ if(clip.analysis&&!keys&&!stationary&&!fixes.length)tagSupport(frames,clip.analysis)
+ return frames
 }

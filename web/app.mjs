@@ -66,7 +66,11 @@ function update(){
 function valid(c,s){
  const v=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
  if(c.version!==1||!Number.isInteger(c.fps)||c.fps<1||c.fps>120||!Array.isArray(c.frames)||c.frames.length<2||c.frames.length>3601||!c.frames.every(f=>v(f.root,3)&&v(f.hip,3)&&f.rot.length===22&&f.rot.every(r=>v(r,4)&&Math.abs(Math.hypot(...r)-1)<.01)&&Number.isFinite(f.score)))throw Error('Неподдерживаемый файл движения')
- if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
+ if(c.analysis){
+   const {a,b,mid,on,off}=c.analysis
+   if(![a,b,mid,on,off].every(i=>Number.isInteger(i)&&i>=0&&i<c.frames.length)||a>on||on>=off||off>b||mid<a||mid>b)throw Error('Ошибка интервала кувырка')
+ }
+ if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||new Set(c.rejected).size!==c.rejected.length||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
  if(s){
  const interval=x=>Number.isInteger(x.a)&&Number.isInteger(x.b)&&x.a>=0&&x.a<=x.b&&x.b<c.frames.length
  if(!interval(s)||s.a===s.b||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||!Number.isFinite(s.lift)||!Array.isArray(s.fixes)||s.fixes.length>200||!s.fixes.every(x=>interval(x)&&Number.isInteger(x.bone)&&x.bone>=1&&x.bone<22&&(x.type==='plant'||(x.type==='joint'&&v(x.deg,3)))))throw Error('Ошибка параметров правки')
@@ -78,7 +82,10 @@ function init(c,s){
  $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
  $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'ДЕМО':'ЗАПИСЬ';$('scrub').max=c.frames.length-1;cursor=st.a;update()
- if($('follow').checked||st.poseKeys){$('follow').checked=!!st.poseKeys;stage.follow($('follow').checked)}
+ $('rollInfo').hidden=!c.analysis
+ if(c.analysis)$('rollInfo').textContent='Распознан кувырок · '+c.analysis.a+'–'+c.analysis.b+'. Опора на кисти · '+c.analysis.on+'–'+c.analysis.off+'. Проверьте скрытые конечности.'
+ const follow=!!(st.poseKeys||c.analysis)
+ if($('follow').checked||follow){$('follow').checked=follow;stage.follow(follow)}
 }
 function tick(now){
  if(playing){
@@ -125,7 +132,7 @@ $('proj').onchange=async e=>{
  loaded=false;video.hidden=true;$('split').hidden=true;splitVideo(false)
  if(video.src){video.onerror=video.onloadeddata=null;URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load()}
  $('track').disabled=true;$('source').textContent='Проект открыт. Исходное видео не встроено.'
- init(c,c.state);status('Движение загружено');characters.restore(c.character)
+ init(c,c.state);status('Движение загружено');characters.restore(c.character,!!c.analysis)
  }catch(e){status(e.message,true)}finally{e.target.value=''}
 }
 $('choose').onclick=()=>$('videoFile').click()
@@ -148,7 +155,7 @@ $('videoFile').onchange=e=>{
 $('track').onclick=async()=>{
  if(busy){abort=true;return}
  busy=true;pause();loaded=false;abort=false
- for(const k of ['load','choose','bake','fps'])$(k).disabled=true
+ for(const k of ['load','choose','bake','fps','rolls'])$(k).disabled=true
  $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
  try{
  status('Запуск локальной модели…')
@@ -156,12 +163,13 @@ $('track').onclick=async()=>{
  const c=await extract(video,+$('fps').value,sourceName,(i,n)=>{
  if(abort)throw Error('Обработка остановлена')
  $('progress').value=i/n;status('Извлечение позы · '+i+' / '+n)
- })
+ },$('rolls').checked)
  loaded=true;init(c)
+ characters.capture(!!c.analysis)
  const weak=c.frames.filter(f=>f.score<.65).length
- status(weak>c.frames.length/2?'Низкая видимость более чем в половине клипа. Проверьте перевороты и обрежьте выходы из кадра.':'Проверьте участки с низкой видимостью и пропусками на временной шкале.',weak>c.frames.length/2)
+ status(c.analysis?'Распознан кувырок в профиль. Проверьте кисти и стопы в замедленном просмотре.':weak>c.frames.length/2?'Низкая видимость более чем в половине клипа. Проверьте перевороты и обрежьте выходы из кадра.':'Проверьте участки с низкой видимостью и пропусками на временной шкале.',weak>c.frames.length/2)
  }catch(e){status(e.message,true);console.error(e)}finally{
- busy=false;for(const k of ['load','choose','bake','fps'])$(k).disabled=false
+ busy=false;for(const k of ['load','choose','bake','fps','rolls'])$(k).disabled=false
  $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)
  }
 }

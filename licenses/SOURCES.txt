@@ -65,3 +65,5 @@ GLB conversion and provenance
 https://github.com/Seyamalam/blood-league-kickoff/blob/main/docs/ASSET_CREDITS.md
 https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/assets/vendor/quaternius/night-striker.glb
 SHA-256 a466828c67a4acc9b2413212ce6d9cde235e3aed9b675680c14fd9673858f118
+
+TakeLab 0.2.2 uses the existing local Pose Landmarker, Three.js and test character listed above. No additional runtime libraries, external model weights or motion templates were added.

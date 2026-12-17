@@ -2,7 +2,7 @@ import {Matrix4,Vector3} from './vendor/three.module.js'
 
 // Project the original GLB skin to the floor normal. GLTFLoader binds its
 // SkinnedMeshes with identity bindMatrix. No mutation of the live viewport.
-export function floorSampler(model,slots,up) {
+export function floorSampler(model,slots,up,horizontal) {
   const byNode=new Map(slots.map(s=>[s.joint.node,s]))
   const rest=new Map(model.joints.map(j=>[j.node,j]))
   const hierarchy=[],world=new Map(),meshes=[]
@@ -43,6 +43,7 @@ export function floorSampler(model,slots,up) {
     return {matrices:bones.map(b=>world.get(b)),boneInverses,vertices,ids,weights,rows:new Float64Array(bones.length*4)}
   })
   const tmp=new Matrix4(),cache=new WeakMap()
+  const wrists=slots.filter(s=>s.i===9||s.i===17).map(s=>world.get(s.joint.node))
   return frame=>{
     if(cache.has(frame))return cache.get(frame)
     for(const {matrix,parent,local,slot} of hierarchy){
@@ -67,7 +68,11 @@ export function floorSampler(model,slots,up) {
       }
     }
     if(!Number.isFinite(min))throw Error('Не удалось вычислить высоту меша')
-    if(frame)cache.set(frame,min)
-    return min
+    const result={min,hands:0}
+    if(frame){
+      for(const matrix of wrists)result.hands+=new Vector3().setFromMatrixPosition(matrix).dot(horizontal)/wrists.length
+      cache.set(frame,result)
+    }
+    return result
   }
 }

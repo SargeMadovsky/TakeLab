@@ -104,12 +104,13 @@ export function characterUI(stage,{status,save,pause,motion}) {
     const next=preferred||mode.value
     show(mode.querySelector('[value="'+next+'"]').disabled?(model?'character':'dummy'):next)
   }
+  let autoContact=false
   function install(next,stored) {
     const old=model
     model=next
     pending=null
     map=model?autoMap(model.joints):null
-    $('surface').checked=false
+    $('surface').checked=!!model?.skinned&&autoContact
     $('alignLimbs').checked=true
     let message=model?'Модель загружена':'Стандартный манекен'
     if (model && stored?.profile) {
@@ -169,7 +170,15 @@ export function characterUI(stage,{status,save,pause,motion}) {
     project() {
       return model?{version:1,name:model.name,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,profile:model.skinned?profile(model,map):undefined}:pending
     },
-    restore(stored) {
+    capture(roll) {
+      if(roll||autoContact){
+        $('surface').checked=roll
+        if(model)refresh()
+      }
+      autoContact=roll
+    },
+    restore(stored,roll=false) {
+      autoContact=roll
       loadId++
       pending=stored?.version===1?stored:null
       if (!pending && !model) refresh('dummy')

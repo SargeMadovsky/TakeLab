@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Matrix4,Matrix3} from './vendor/three.module.js'
 import {bones} from './rig.mjs'
+import {handSupport} from './roll.mjs'
 import {floorSampler} from './contact.mjs'
 
 const rotation = matrix=>new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix)).normalize()
@@ -50,9 +51,21 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
   })
   const root=new Vector3(),hip=new Vector3(),pivot=up.clone().multiplyScalar(scale*bones[1].head[1])
   const scratch=new Quaternion()
-  const height=contactModel?floorSampler(contactModel,slots,up):null
+  const height=contactModel?floorSampler(contactModel,slots,up,left):null
   const vertical=up.clone().applyMatrix3(slots[0].vectorInv)
+  const lateral=left.clone().applyMatrix3(slots[0].vectorInv)
+  const anchors=new WeakMap()
   function sample(frame) {
+    const contact=height&&handSupport.get(frame)
+    if(contact&&!anchors.has(contact.reference))anchors.set(contact.reference,place(contact.reference).hands)
+    const surface=place(frame)
+    if(contact){
+      const slide=anchors.get(contact.reference)-surface.hands
+      slots[0].position.addScaledVector(lateral,contact.w*Math.max(-.12*scale,Math.min(.12*scale,slide)))
+    }
+    return slots
+  }
+  function place(frame){
     for (let i=0;i<bones.length;i++) {
       const q=source[i].fromArray(frame.rot[i]).normalize()
       if (i) q.premultiply(source[bones[i].parent])
@@ -68,8 +81,11 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
       q.multiply(delta[s.i]).multiply(s.rest).normalize()
       if (s.position) s.position.copy(s.i===0?root:hip).applyMatrix3(s.vectorInv).add(s.joint.position)
     }
-    if(height)slots[0].position.addScaledVector(vertical,-height(frame))
-    return slots
+    if(height){
+      const surface=height(frame)
+      slots[0].position.addScaledVector(vertical,-surface.min)
+      return surface
+    }
   }
   function apply(frame) {
     for (const s of sample(frame)) {
@@ -88,12 +104,12 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
         if(s.position)s.position.lerpVectors(a[i].position,b[i].position,time)
       }
       const pos=slots[0].position.lerpVectors(left,right,.5)
-      const dy=height(null)
-      if(Math.abs(dy)<.0005*scale)return
+      const dy=height(null).min
+      if(depth>1&&Math.abs(dy)<.00035*scale)return
       const mid=pos.clone().addScaledVector(vertical,-dy)
-      if(depth<5)subdivide(left,mid,start,time,depth+1)
+      if(depth<6)subdivide(left,mid,start,time,depth+1)
       emit(time,mid)
-      if(depth<5)subdivide(mid,right,time,end,depth+1)
+      if(depth<6)subdivide(mid,right,time,end,depth+1)
     }
     subdivide(a[0].position,b[0].position,0,1,1)
   }
