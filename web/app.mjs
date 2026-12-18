@@ -1,5 +1,5 @@
 import {review} from './qa.mjs'
-import {canPlant,supports} from './plants.mjs'
+import {canPlant,fullSupport,supports} from './plants.mjs'
 import {importTwoT3} from './two-t3.mjs'
 import {demo,bones,edit} from './rig.mjs'
 import {viewer} from './view.mjs'
@@ -33,10 +33,17 @@ function syncVideo(){
  if(Math.abs(video.currentTime-t)>.0001)video.currentTime=t
 }
 video.addEventListener('seeked',syncVideo)
+function matchCamera(){
+ $('projection').value='orthographic'
+ stage.projection($('projection').value)
+ stage.view(0)
+ stage.fit()
+}
 function splitVideo(split){
  $(split?'workspace':'monitor').append(video)
  $('monitor').hidden=split||video.hidden
  $('split').textContent=split?'Свернуть видео':'Видео рядом с 3D'
+ if(split&&loaded)matchCamera()
 }
 $('split').onclick=()=>splitVideo(video.parentElement.id!=='workspace')
 $('speed').onchange=()=>{if(playing){stamp=performance.now();start=cursor}}
@@ -65,8 +72,8 @@ function update(){
  info.hidden=!st.autoPlant&&!$('autoPlant').disabled
  if(!info.hidden){
    const counts=[12,20].map(i=>processed.slice(st.a,st.b+1).filter(f=>supports(f).includes(i)).length)
-   info.textContent=clip.analysis?'При кувырке действует опора кистей.':
-     st.stationary?'Для автоопоры выключите режим «На месте».':
+   info.textContent=st.stationary?'Для автоопоры выключите режим «На месте».':
+     fullSupport(clip)?'Автоопора стоп приостановлена на участке опоры на руки.':
      $('autoPlant').disabled?'Для автоопоры отключите ручные позы.':
      $('raw').checked?'Показан исходник без автоопоры.':
      counts.some(Boolean)?'Опора в выделении, кадров · левая (зелёная) '+counts[0]+' · правая (синяя) '+counts[1]:
@@ -92,7 +99,7 @@ function valid(c,s){
  if(c.version!==1||!Number.isInteger(c.fps)||c.fps<1||c.fps>120||!Array.isArray(c.frames)||c.frames.length<2||c.frames.length>3601||!c.frames.every(f=>v(f.root,3)&&v(f.hip,3)&&f.rot.length===22&&f.rot.every(r=>v(r,4)&&Math.abs(Math.hypot(...r)-1)<.01)&&Number.isFinite(f.score)))throw Error('Неподдерживаемый файл движения')
  if(c.analysis){
    const {a,b,mid,on,off}=c.analysis
-   if(![a,b,mid,on,off].every(i=>Number.isInteger(i)&&i>=0&&i<c.frames.length)||a>on||on>=off||off>b||mid<a||mid>b)throw Error('Ошибка интервала кувырка')
+   if(![a,b,mid,on,off].every(i=>Number.isInteger(i)&&i>=0&&i<c.frames.length)||a>on||on>=off||off>b||mid<a||mid>b)throw Error('Ошибка интервала опоры')
  }
  if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||new Set(c.rejected).size!==c.rejected.length||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
  if(s){
@@ -103,14 +110,12 @@ function valid(c,s){
 }
 function init(c,s){
  valid(c,s);pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
-   adaptive:!!c.samples&&!c.analysis,autoPlant:!!c.samples&&!c.analysis}
+   adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c)}
  for(const id of ['adaptive','autoPlant'])$(id).checked=!!st[id]
  $('guideSwitch').hidden=!st.poseKeys
  $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
  $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'ДЕМО':'ЗАПИСЬ';$('scrub').max=c.frames.length-1;cursor=st.a;update()
- $('rollInfo').hidden=!c.analysis
- if(c.analysis)$('rollInfo').textContent='Распознан кувырок · '+c.analysis.a+'–'+c.analysis.b+'. Опора на кисти · '+c.analysis.on+'–'+c.analysis.off+'. Проверьте скрытые конечности.'
  const follow=!!(st.poseKeys||c.analysis)
  if($('follow').checked||follow){$('follow').checked=follow;stage.follow(follow)}
 }
@@ -177,7 +182,7 @@ $('proj').onchange=async e=>{
  const c=JSON.parse(await file.text());valid(c,c.state)
  if(c.state?.poseKeys)edit(c,{...c.state,guided:true})
  detachVideo();$('source').textContent='Проект открыт. Исходное видео не встроено.'
- init(c,c.state);status('Движение загружено');characters.restore(c.character,!!c.analysis)
+ init(c,c.state);status('Движение загружено');characters.restore(c.character,fullSupport(c))
  }catch(e){status(e.message,true)}finally{e.target.value=''}
 }
 $('choose').onclick=()=>$('videoFile').click()
@@ -192,7 +197,7 @@ $('videoFile').onchange=e=>{
  if(ok && clip.source==='video' && clip.name===sourceName && Math.abs(video.duration-clip.frames.length/clip.fps)<=2/clip.fps){
  loaded=true;syncVideo();status('Исходное видео синхронизировано с проектом.');return
  }
- status(ok?'Видео открыто. Извлеките движение для замены текущего клипа.':'Нужен фрагмент до 60 секунд',!ok)
+ status(ok?'Пока показан предыдущий клип. Нажмите «Извлечь движение» для нового видео.':'Нужен фрагмент до 60 секунд',!ok)
  }
  video.onerror=()=>status('Видео не читается браузером. Используйте MP4/H.264 или WebM.',true)
  sourceName=file.name.replace(/\.[^.]*$/,'');video.src=URL.createObjectURL(file);e.target.value=''
@@ -200,21 +205,23 @@ $('videoFile').onchange=e=>{
 $('track').onclick=async()=>{
  if(busy){abort=true;return}
  busy=true;pause();loaded=false;abort=false
- for(const k of ['load','choose','bake','fps','rolls','importT3'])$(k).disabled=true
+ const controls=['load','choose','bake','fps','importT3']
+ for(const k of controls)$(k).disabled=true
  $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
  try{
  status('Запуск локальной модели…')
  const {extract}=await import('./capture.mjs')
- const c=await extract(video,+$('fps').value,sourceName,(i,n)=>{
+ const c=await extract(video,+$('fps').value,sourceName,(i,n,retry)=>{
  if(abort)throw Error('Обработка остановлена')
- $('progress').value=i/n;status('Извлечение позы · '+i+' / '+n)
- },$('rolls').checked)
+ $('progress').value=i/n;status((retry?'Проверка сторон тела · ':'Извлечение позы · ')+i+' / '+n)
+ })
  loaded=true;init(c)
- characters.capture(!!c.analysis)
+ characters.capture(fullSupport(c))
+ matchCamera()
  const weak=c.frames.filter(f=>f.score<.65).length
- status(c.analysis?'Распознан кувырок в профиль. Проверьте кисти и стопы в замедленном просмотре.':weak>c.frames.length/2?'Низкая видимость более чем в половине клипа. Проверьте перевороты и обрежьте выходы из кадра.':'Проверьте участки с низкой видимостью и пропусками на временной шкале.',weak>c.frames.length/2)
+ status(weak>c.frames.length/2?'Движение извлечено. На большей части записи тело видно плохо. Сравните позы с видео.':'Движение извлечено. Проверьте результат в режиме «Видео рядом с 3D».',weak>c.frames.length/2)
  }catch(e){status(e.message,true);console.error(e)}finally{
- busy=false;for(const k of ['load','choose','bake','fps','rolls','importT3'])$(k).disabled=false
+ busy=false;for(const k of controls)$(k).disabled=false
  $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)
  }
 }

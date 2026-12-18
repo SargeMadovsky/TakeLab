@@ -1,6 +1,6 @@
 import {Vector3 as V, Quaternion as Q, Matrix4, Euler} from './vendor/three.module.js'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
-import {canPlant,stabilize} from './plants.mjs'
+import {canPlant,inSupport,stabilize} from './plants.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -124,7 +124,47 @@ function filterTrack(samples,aspect,fps){
  return filtered.some(Boolean)?filtered:samples
 }
 
-export function solve(samples,aspect,fps,name,solver=3,evidence){
+// Reconcile the world landmark direction with its visible projection.
+// Rotate only in the camera plane, preserving segment length and depth.
+// Foreshortened, hidden and contradictory observations receive little weight.
+function projectedLimb(a,b,from,to,aspect){
+ const visibility=Math.min(from[3],to[3])
+ if(!(visibility>.65))return b
+ const dir=sub(b,a),x=(to[0]-from[0])*aspect,y=from[1]-to[1]
+ const angle=Math.atan2(dir.x*y-dir.y*x,dir.x*x+dir.y*y)
+ if(Math.abs(angle)<1e-6||Math.abs(angle)>=Math.PI/2)return b
+ const weight=Math.min(1,(Math.PI/2-Math.abs(angle))/(Math.PI/6),(visibility-.65)/.2,Math.hypot(x,y)/.07,
+   Math.hypot(dir.x,dir.y)/.15)
+ const correction=.8*weight*angle/(1+(angle/.65)**4)
+ return dir.applyAxisAngle(v(0,0,1),correction).add(a)
+}
+
+// Repair only a short excursion bracketed by reliable measurements of
+// the same joint. A hidden wrist must not discard a visible kick.
+function repairLimbs(frames,observations,fps){
+ const window=Math.max(1,Math.round(.13*fps))
+ for(const [bone,from,to] of [[7,11,13],[8,13,15],[15,12,14],[16,14,16],
+                              [10,23,25],[11,25,27],[12,29,31],[18,24,26],[19,26,28],[20,30,32]]){
+   let last=-1
+   for(let k=0;k<frames.length;k++){
+     const img=observations[k]?.image
+     if(!img||Math.min(img[from][3],img[to][3])<.55)continue
+     const start=last
+     last=k
+     if(start<0||k-start<2||k-start>window+1)continue
+     const a=q().fromArray(frames[start].rot[bone]),b=q().fromArray(frames[k].rot[bone])
+     if(a.angleTo(b)>Math.PI/3)continue
+     for(let j=start+1;j<k;j++){
+       const f=frames[j]
+       if(!f)continue
+       const estimate=a.clone().slerp(b,(j-start)/(k-start))
+       if(estimate.angleTo(q().fromArray(f.rot[bone]))>Math.PI/4)f.rot[bone]=estimate.toArray()
+     }
+   }
+ }
+}
+
+export function solve(samples,aspect,fps,name,solver=4,evidence){
  const observations=solver>=2?filterTrack(samples,aspect,fps):samples
  const out=[], good=observations.filter(Boolean)
  if(!good.length)throw Error('Человек не найден. Проверьте, что он целиком в кадре.')
@@ -151,12 +191,14 @@ export function solve(samples,aspect,fps,name,solver=3,evidence){
  const head=frame(sub(a[7],a[8]),sub(ears,ch),upper)
  r[4]=q().slerp(upper.clone().invert().multiply(head),.45)
  r[5]=upper.clone().multiply(r[4]).invert().multiply(head)
+ const limb=(i,start,end,parent)=>toward(i,a[start],solver===4?
+   projectedLimb(a[start],a[end],s.image[start],s.image[end],aspect):a[end],parent)
  for(let side=0;side<2;side++){
  const i=7+8*side, k=side, j=i+3
- r[i]=toward(i,a[11+k],a[13+k],upper)
- r[i+1]=toward(i+1,a[13+k],a[15+k],upper.clone().multiply(r[i]))
- r[j]=toward(j,a[23+k],a[25+k],base)
- r[j+1]=toward(j+1,a[25+k],a[27+k],base.clone().multiply(r[j]))
+ r[i]=limb(i,11+k,13+k,upper)
+ r[i+1]=limb(i+1,13+k,15+k,upper.clone().multiply(r[i]))
+ r[j]=limb(j,23+k,25+k,base)
+ r[j+1]=limb(j+1,25+k,27+k,base.clone().multiply(r[j]))
  const footDir=sub(a[31+k],a[29+k])
  const footFrame=frame(up.clone().cross(footDir),up.clone(),base)
  const footRot=footFrame.clone().multiply(turn(-Math.atan2(footDir.y,Math.hypot(footDir.x,footDir.z))-.18,0,0))
@@ -167,6 +209,7 @@ export function solve(samples,aspect,fps,name,solver=3,evidence){
  const delta=sub(center(s,23),origin).multiplyScalar(scale)
  out.push({rot:r.map(b=>b.toArray()),root:[delta.x,0,0],hip:[0,delta.y,0],score:s.score})
  }
+ if(solver===4)repairLimbs(out,observations,fps)
  // Initial support height. The take must begin with both feet on the ground.
  const floor=median(out.filter(Boolean).slice(0,Math.max(1,Math.round(.25*fps))).map(f=>Math.min(...[12,13,20,21].map(i=>fk(f).t[i].y-.035))))
  let last=-1
@@ -178,8 +221,8 @@ export function solve(samples,aspect,fps,name,solver=3,evidence){
  for(let k=last+1;k<out.length;k++)out[k]={...out[last],score:0}
  const rejected=observations.flatMap((s,k)=>!s&&samples[k]?[k]:[])
  const clip={version:1,name,source:'video',fps,frames:out,samples,aspect,solver,rejected}
- if(solver===3){
-   const roll=findRoll(samples,aspect,fps,rejected)
+ if(solver===3||solver===4){
+   const roll=findRoll(samples,aspect,fps,rejected,solver===4)
    if(roll){
      const data=typeof evidence==='function'?evidence(roll):evidence
      const built=solveRoll(clip,bones,fk,roll,data?.contour)
@@ -230,7 +273,7 @@ function guidedFrames(frames,keys){
 // Reduce the smoothing window per channel during fast motion. Measure the
 // excursion on either side separately so peaks survive direction changes.
 const endpoint=[23,24,11,12,7,8,11,13,15,19,25,27,31,31,12,14,16,20,26,28,32,32]
-function adaptiveBlend(x,center,other,w,fps,step,image){
+function adaptiveBlend(x,center,other,w,fps,step,image,neighbor){
  if(!center.score||!other.score)return blend(x,other,w)
  const gain=(speed,limit)=>w/(1+(speed*fps/(step*limit))**4)
  const pos=key=>{
@@ -239,8 +282,13 @@ function adaptiveBlend(x,center,other,w,fps,step,image){
  }
  const rot=x.rot.map((r,j)=>{
    const b=q().fromArray(other.rot[j])
-   const visible=(image?.[endpoint[j]]?.[3]??1)>=.55
-   const weight=visible?gain(q().fromArray(center.rot[j]).angleTo(b),3):w
+   // A fast channel should bypass smoothing only when both observations
+   // support it. Marginal confidence often means a depth estimate changed.
+   const visibility=image?.[endpoint[j]]?.[3]??1
+   const confidence=Math.min(visibility,neighbor?.[endpoint[j]]?.[3]??visibility)
+   const trust=neighbor?Math.max(0,Math.min(1,(confidence-.65)/.25)):Number(visibility>=.55)
+   const fast=gain(q().fromArray(center.rot[j]).angleTo(b),3)
+   const weight=trust===1?fast:w+trust*(fast-w)
    return q().fromArray(r).slerp(b,weight).toArray()
  })
  return {root:pos('root'),hip:pos('hip'),rot,score:x.score}
@@ -255,7 +303,9 @@ export function edit(clip,state){
  for(let k=1;k<=smooth;k++)for(const n of [i-k,i+k])if(raw[n]){
  if(keys && (i>=first && i<=last)!==(n>=first && n<=last))continue
  const w=Math.exp(-2*k*k/((smooth+.2)**2));weight+=w
- x=state.adaptive?adaptiveBlend(x,f,raw[n],w/weight,clip.fps,k,clip.samples?.[i]?.image):blend(x,raw[n],w/weight)
+ const adaptive=state.adaptive&&!(clip.solver===4&&inSupport(clip,i))
+ x=adaptive?adaptiveBlend(x,f,raw[n],w/weight,clip.fps,k,clip.samples?.[i]?.image,
+   clip.solver===4?clip.samples?.[n]?.image:null):blend(x,raw[n],w/weight)
  }
  x.hip[1]+=lift/100
  for(const c of fixes.filter(c=>c.type==='joint'&&c.a<=i&&c.b>=i)){

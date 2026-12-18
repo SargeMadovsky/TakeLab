@@ -65,6 +65,13 @@ test('no roll when stationary, front-facing, or without a stable wrist',()=>{
     assert.deepEqual(solve(samples,1,30,'x').frames,solve(samples,1,30,'x',2).frames)
   }
 })
+test('disconnected wrist contacts do not override the pose track',()=>{
+  const samples=motion(30)
+  const {mid}=findRoll(samples,1,30)
+  for(const s of samples.slice(mid-3,mid+3))s.image[16][3]=0
+  assert.ok(solve(samples,1,30,'legacy',3).analysis)
+  assert.equal(solve(samples,1,30,'mixed').analysis,undefined)
+})
 test('temporary silhouettes influence the estimate and replay from sparse evidence',()=>{
   const samples=motion(30)
   const marker=findRoll(samples,1,30)
@@ -104,4 +111,24 @@ test('automatic hand support is model-specific and independent of seek order',as
     assert.ok(Math.max(...keys)-Math.min(...keys)<.001,kind+' '+keys)
     model.dispose()
   }
+})
+
+test('a brief occlusion during the rise retains the measured return past upright',()=>{
+  const samples=motion(24)
+  for(let i=25;i<32;i++)samples[i]=null
+  for(let k=32;k<samples.length;k++){
+    const image=samples[k].image
+    const theta=.1+(k-32)*.1
+    for(const i of [11,12]){
+      image[i][0]=image[23][0]+.155*Math.sin(theta)
+      image[i][1]=image[23][1]-.155*Math.cos(theta)
+    }
+  }
+  const legacy=solve(samples,1,24,'prior',3)
+  const current=solve(samples,1,24,'new')
+  assert.ok(legacy.analysis&&current.analysis)
+  assert.ok(current.analysis.b>legacy.analysis.b)
+  assert.equal(current.analysis.b,samples.length-1)
+  assert.ok(current.frames.slice(25,32).every(f=>f.score===0))
+  assert.deepEqual(current.frames,solve(samples,1,24,'repeat',4).frames)
 })

@@ -7,7 +7,7 @@ import {loadCharacter} from '../web/character.mjs'
 import {autoMap,inspectMap} from '../web/mapping.mjs'
 import {createRetarget} from '../web/retarget.mjs'
 import {exportGLB} from '../web/export.mjs'
-import {supports} from '../web/plants.mjs'
+import {supports,fullSupport} from '../web/plants.mjs'
 import {review} from '../web/qa.mjs'
 import {importTwoT3} from '../web/two-t3.mjs'
 import {fixture} from './fixtures.mjs'
@@ -75,6 +75,18 @@ test('a moving foot releases and plants again, the supporting leg stays locked',
  assert.deepEqual(supports(out[30]),[20])
  assert.deepEqual(supports(out[55]),[12,20])
 })
+test('a hand support interval preserves ordinary foot plants before and after it',()=>{
+ const c=drifting()
+ c.solver=4
+ c.analysis={a:28,b:60,on:37,mid:43,off:48}
+ assert.equal(fullSupport(c),false)
+ const frames=edit(c,state)
+ assert.deepEqual(supports(frames[10]),[12,20])
+ assert.deepEqual(supports(frames[74]),[12,20])
+ assert.deepEqual(frames.slice(28,61),edit(c,{...state,autoPlant:false}).slice(28,61))
+ for(const [k,f] of c.frames.entries())if(k<28||k>60)f.score=0
+ assert.equal(fullSupport(c),true)
+})
 test('manual corrections, in-place and roll take priority',()=>{
  const c=drifting()
  for(const options of [{stationary:true},{fixes:[{type:'plant',bone:12,a:0,b:90}]}]){
@@ -126,4 +138,18 @@ test('ankles, pelvis and wrist survive GLB round trip after IK and after 2T3 imp
    model.reset()
  }
  model.dispose()
+})
+
+test('a clear reach survives while a marginal wrist measurement gets smoothed',()=>{
+ const c=demo()
+ c.solver=4
+ c.samples=c.frames.map(()=>({image:Array.from({length:33},()=>[0,0,0,1])}))
+ for(const f of c.frames)f.rot[16]=[0,0,0,1]
+ c.frames[30].rot[16]=[0,0,Math.sin(.58),Math.cos(.58)]
+ const s={...state,smooth:2,adaptive:true,autoPlant:false}
+ const peak=()=>edit(c,s)[30].rot[16][2]
+ assert.ok(peak()>.54)
+ for(const i of [28,29,31,32])c.samples[i].image[16][3]=.66
+ assert.ok(peak()<.28)
+ assert.ok(edit({...c,solver:3},s)[30].rot[16][2]>.54)
 })

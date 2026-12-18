@@ -170,19 +170,23 @@ export function characterUI(stage,{status,save,pause,motion}) {
     project() {
       return model?{version:1,name:model.name,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,profile:model.skinned?profile(model,map):undefined}:pending
     },
-    capture(roll) {
-      if(roll||autoContact){
-        $('surface').checked=roll
+    capture(contact) {
+      if(contact||autoContact){
+        $('surface').checked=contact
         if(model)refresh()
       }
-      autoContact=roll
+      autoContact=contact
+      if(mode.value==='rest'||(!solver&&model&&mode.value!=='dummy'))show(solver?'character':'dummy')
     },
-    restore(stored,roll=false) {
-      autoContact=roll
+    restore(stored,contact=false) {
       loadId++
       pending=stored?.version===1?stored:null
-      if (!pending && !model) refresh('dummy')
-      if (!pending) return
+      if (!pending) {
+        this.capture(contact)
+        if(!model)refresh('dummy')
+        return
+      }
+      autoContact=contact
       if (model && (model.signature===pending.profile?.signature || (!pending.profile&&model.name===pending.name))) {
         install(model,pending)
       } else {

@@ -8,14 +8,21 @@ const project=(v,n)=>v.addScaledVector(n,-v.dot(n))
 const arc=(a,b)=>new Q().setFromUnitVectors(a.normalize(),b.normalize())
 const tags=new WeakMap()
 export const supports=f=>tags.get(f)||[]
-export const canPlant=(clip,s)=>!clip.analysis&&!s.stationary&&!(s.poseKeys&&s.guided!==false)
+export const inSupport=(clip,k)=>!!clip.analysis&&k>=clip.analysis.a&&k<=clip.analysis.b
+// Earlier projects applied the floor to the entire take. For new captures
+// keep normal processing outside the detected support, including jumps.
+export function fullSupport(clip){
+ if(!clip.analysis)return false
+ return clip.solver!==4||!clip.frames.some((f,k)=>f.score>0&&!inSupport(clip,k))
+}
+export const canPlant=(clip,s)=>!fullSupport(clip)&&!s.stationary&&!(s.poseKeys&&s.guided!==false)
 
 // Use measured image speed when available. The FK height gate also rejects
 // a stationary raised foot, e.g. at the apex of a kick.
 function segments(clip,frames,poses,foot,fixes,lift){
  const side=foot===12?0:1, fps=clip.fps
  const point=frames.map((f,k)=>{
-   if(f.score<.55)return null
+   if(f.score<.55||inSupport(clip,k))return null
    const p=poses[k], ankle=p.h[foot]
    // On toe support the ankle can be high while the toe is on the floor.
    const sole=Math.min(p.t[foot].y,p.t[foot+1].y)-.035
@@ -103,7 +110,7 @@ export function stabilize(clip,frames,state,fk){
  for(const t of tasks){
    for(let k=Math.max(0,t.a-ramp);k<=Math.min(frames.length-1,t.b+ramp);k++){
      const gap=Math.max(t.a-k,k-t.b,0)
-     if(gap&&(frames[k].score<.55||poses[k].h[t.foot].distanceTo(t.target)>.16||
+     if(gap&&(inSupport(clip,k)||frames[k].score<.55||poses[k].h[t.foot].distanceTo(t.target)>.16||
        state.fixes.some(c=>c.a<=k&&k<=c.b+4)))continue
      const weight=1-gap/(ramp+1)
      const list=active[k],idx=list.findIndex(x=>x.task.foot===t.foot)

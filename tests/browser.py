@@ -165,6 +165,8 @@ with sync_playwright() as p:
     page.reload()
     page.set_viewport_size(dict(width=1280,height=800))
     page.wait_for_selector('#stage canvas')
+    assert page.locator('#rolls,#rollInfo').count()==0
+    assert 'кувыр' not in page.inner_text('body').lower()
     if args.video:
         page.set_input_files('#videoFile',args.video)
     else:
@@ -172,13 +174,20 @@ with sync_playwright() as p:
         page.click('[data-view="45"]')
         page.evaluate((ROOT/'tests/record.js').read_text())
     page.wait_for_function("!document.querySelector('#track').disabled")
+    model('standard')
+    page.select_option('#mode','rest')
+    page.select_option('#projection','perspective')
     page.select_option('#fps','24')
     page.click('#track')
     page.wait_for_function("document.querySelector('#progress').hidden",timeout=240000)
     assert '24 fps' in page.inner_text('#range'),page.inner_text('#status')
+    assert page.input_value('#projection')=='orthographic'
     print('Capture',page.inner_text('#range'),page.inner_text('#quality'),flush=True)
-    model('standard')
+    assert page.input_value('#mode')=='character'
+    page.select_option('#projection','perspective')
+    page.click('[data-view="90"]')
     page.click('#split')
+    assert page.input_value('#projection')=='orthographic'
     scrub(3)
     page.click('#in')
     scrub(15)
@@ -193,6 +202,14 @@ with sync_playwright() as p:
     page.wait_for_function("!document.querySelector('#video').seeking && Math.abs(document.querySelector('#video').currentTime-13/24)<0.001")
     shot('capture')
     take=json.loads(download('save','capture.take.json').read_text())
+    assert take['solver']==4 and not take['state'].get('poseKeys') and not take['state']['fixes']
+    if not args.video:
+        assert not take.get('analysis') and not page.is_checked('#surface')
+        # The recorded jab faces the camera. Verify the side of the punch.
+        seen=[s['image'] for s in take['samples'] if s]
+        assert sum(img[11][0]>img[12][0] for img in seen)>.9*len(seen)
+        assert max(img[15][0] for img in seen)>max(img[16][0] for img in seen)
+        assert min(img[27][0]-img[28][0] for img in seen)>.15
     if not take.get('analysis'):
         assert take['state']['autoPlant'] and take['state']['adaptive']
         print('Contacts',page.inner_text('#plantInfo'),flush=True)

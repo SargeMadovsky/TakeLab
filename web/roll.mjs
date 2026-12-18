@@ -18,7 +18,7 @@ function points(image,aspect,d){
 
 // Require a side view, a sustained inversion, travel past a stationary
 // hand and a subsequent rise. A single upside-down detection isn't enough.
-export function findRoll(samples,aspect,fps,rejected=[]){
+export function findRoll(samples,aspect,fps,rejected=[],continuous=true){
   const skip=new Set(rejected)
   const tracks=samples.flatMap((s,k)=>s&&!skip.has(k)?[{k,s,...points(s.image,aspect,1)}]:[])
   const window=Math.ceil(fps*.8)
@@ -44,10 +44,23 @@ export function findRoll(samples,aspect,fps,rejected=[]){
     const planted=support.filter(p=>norm(p.xy[hand],anchor)<.16*length)
     if(planted.length<Math.max(4,fps*.16))continue
     const start=planted[0],end=planted.at(-1)
+    // Two disconnected glimpses of the wrist are not evidence that
+    // it supported the body through the inversion.
+    if(continuous&&(start.k>mid.k||end.k<mid.k||
+       planted.some((p,i)=>i&&p.k-planted[i-1].k>Math.ceil(.14*fps))))continue
     if(start.hip.x>anchor.x-.2*length||end.hip.x<anchor.x+.45*length||
        end.hip.x-start.hip.x<length||end.k-start.k<.18*fps)continue
     const a=Math.max(0,start.k-Math.ceil(.24*fps))
-    const b=Math.min(samples.length-1,after.at(-1).k+Math.round(.32*fps),mid.k+Math.round(.85*fps))
+    const limit=Math.min(samples.length-1,mid.k+Math.round(.85*fps))
+    let b=Math.min(limit,after.at(-1).k+Math.round(.32*fps))
+    if(continuous){
+      // After crossing upright, measured pitch wraps around to zero.
+      // Include a corroborated recovery even if the rise was occluded.
+      const recovery=tracks.filter(p=>p.k>=b&&p.k<=Math.min(limit,b+fps*.16))
+        .map(({s,k})=>({k,...points(s.image,aspect,d)}))
+        .filter(p=>p.angle<45&&p.hip.x>mid.hip.x+length*.65&&p.span>.75*length&&p.span<1.3*length)
+      if(recovery.length>=2)b=recovery.at(-1).k
+    }
     return {d,a,b,mid:mid.k,on:start.k,off:end.k,anchor,length}
   }
   return null
@@ -189,6 +202,20 @@ export function solveRoll(clip,bones,fk,roll,contour){
     }
   }
   if(!incline.some(([k,t])=>k>off&&t>245))return
+  if(clip.solver===4){
+    // Bridge a missing part of the rise only between measured endpoints.
+    // Otherwise the local fit can run out of observations and extrapolate
+    // from the speed at inversion, then snap back to the next measurement.
+    for(let i=incline.length-1;i>0;i--){
+      const [l,start]=incline[i-1],[r,end]=incline[i]
+      const dt=(r-l)/fps
+      if(l<off||dt<=.18||dt>.4||end<start||end-start>600*dt)continue
+      for(const track of [incline,pelvis,elevation]){
+        const left=track[i-1][1],right=track[i][1]
+        for(let k=l+1;k<r;k++)track.push([k,lerp(left,right,(k-l)/(r-l)),.6])
+      }
+    }
+  }
   const body=[]
   for(let k=a;k<mid;k++)incline.push([k,clamp(tilt(k),20,390),1-ramp(k,on,mid)])
   for(let k=a;k<=b;k++){

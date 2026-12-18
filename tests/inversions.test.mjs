@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3,Quaternion} from '../web/vendor/three.module.js'
 import {solve,demo,edit,fk} from '../web/rig.mjs'
+import {retryFacing,unmirror} from '../web/capture.mjs'
 import {fixture} from './fixtures.mjs'
 import {loadCharacter} from '../web/character.mjs'
 import {inspectMap,autoMap} from '../web/mapping.mjs'
@@ -57,6 +58,43 @@ test('suspect wrist jumps require corroboration from the pelvis and low confiden
   assert.deepEqual(solve(samples,1,30,'swap').rejected,[1,2])
   samples[1].score=.85
   assert.deepEqual(solve(samples,1,30,'confident').rejected,[])
+})
+test('projected forearm follows a visible wrist and retains depth, including on wide video',()=>{
+  const samples=[sample(0),sample(0)]
+  for(const s of samples){
+    for(const p of s.image)p[0]/=2
+    s.image[15][1]+=.04
+  }
+  const arm=version=>{
+    const {h}=fk(solve(samples,2,30,'gesture',version).frames[0])
+    return h[9].clone().sub(h[8])
+  }
+  const [a,b]=[arm(3),arm(4)]
+  const image=samples[0].image
+  const measured=Math.atan2(image[13][1]-image[15][1],2*(image[15][0]-image[13][0]))
+  const error=v=>Math.abs(Math.atan2(v.y,v.x)-measured)
+  assert.ok(error(a)>.25&&error(b)<error(a)*.4)
+  assert.ok(Math.abs(a.z-b.z)<1e-8&&Math.abs(a.length()-b.length())<1e-8)
+  for(const s of samples)s.image[15][3]=.2
+  assert.deepEqual(arm(4),a)
+})
+test('short hidden wrist outlier is repaired without erasing a visible kick or a fast clear gesture',()=>{
+  const samples=Array.from({length:11},()=>sample(0))
+  samples[5].world[15][0]=-.4
+  samples[5].world[25][2]=-.52
+  const clear=solve(samples,1,30,'clear')
+  assert.deepEqual(clear.frames,solve(samples,1,30,'old',3).frames)
+  const angle=(a,b,i)=>new Quaternion().fromArray(a.rot[i]).angleTo(new Quaternion().fromArray(b.rot[i]))
+  assert.ok(angle(clear.frames[4],clear.frames[5],8)>1)
+  assert.ok(angle(clear.frames[4],clear.frames[5],10)>.5)
+  samples[5].image[15][3]=.1
+  const original=JSON.stringify(samples)
+  const c=solve(samples,1,30,'hidden')
+  assert.ok(angle(c.frames[4],c.frames[5],8)<1e-6)
+  assert.deepEqual(c.frames[5].rot[10],clear.frames[5].rot[10])
+  assert.equal(JSON.stringify(samples),original)
+  for(const s of samples.slice(2,9))s.image[15][3]=.1
+  assert.deepEqual(solve(samples,1,30,'long gap').frames,clear.frames)
 })
 test('operator pose layer is reversible, interpolates and respects its interval',()=>{
   const c=demo()
@@ -123,4 +161,33 @@ test('small rest knee bend is corrected in world space and correction is optiona
     }
   }
   model.dispose()
+})
+
+test('ambiguity requires a sustained loss of one arm and a single facing direction',()=>{
+  const samples=Array.from({length:12},()=>sample(0))
+  assert.equal(retryFacing(samples,1),0)
+  for(const s of samples.slice(0,3))s.image[13][3]=s.image[15][3]=.05
+  assert.equal(retryFacing(samples,1),0)
+  for(const s of samples)s.image[13][3]=s.image[15][3]=.05
+  assert.equal(retryFacing(samples,1),1)
+  samples[9]=sample(Math.PI)
+  assert.equal(retryFacing(samples.map(s=>({image:s.image.map(p=>[.5,...p.slice(1)])})),1),0)
+  const p=samples[0].image
+  for(const i of [11,23])[p[i],p[i+1]]=[p[i+1],p[i]]
+  assert.equal(retryFacing(samples,1),0)
+})
+test('secondary detections map all landmarks back to the source camera and body sides',()=>{
+  const s=sample(.2)
+  const original=JSON.stringify(s)
+  for(const aspect of [.56,1,1.78])for(const angle of [0,-.2,.4]){
+    const mirrored=unmirror(s,aspect,angle)
+    const recovered=unmirror(mirrored,aspect,angle)
+    if(!angle){
+      assert.equal(mirrored.image[15][0],1-s.image[16][0])
+      assert.equal(mirrored.world[13][0],-s.world[14][0])
+    }
+    for(const key of ['image','world'])for(let i=0;i<33;i++)
+      assert.ok(s[key][i].every((n,j)=>Math.abs(n-recovered[key][i][j])<1e-12))
+  }
+  assert.equal(JSON.stringify(s),original)
 })
