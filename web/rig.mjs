@@ -1,5 +1,6 @@
 import {Vector3 as V, Quaternion as Q, Matrix4, Euler} from './vendor/three.module.js'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
+import {canPlant,stabilize} from './plants.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -226,6 +227,24 @@ function guidedFrames(frames,keys){
  }
  return raw
 }
+// Reduce the smoothing window per channel during fast motion. Measure the
+// excursion on either side separately so peaks survive direction changes.
+const endpoint=[23,24,11,12,7,8,11,13,15,19,25,27,31,31,12,14,16,20,26,28,32,32]
+function adaptiveBlend(x,center,other,w,fps,step,image){
+ if(!center.score||!other.score)return blend(x,other,w)
+ const gain=(speed,limit)=>w/(1+(speed*fps/(step*limit))**4)
+ const pos=key=>{
+   const a=v(...center[key]),b=v(...other[key])
+   return mix(v(...x[key]),b,gain(a.distanceTo(b),.8)).toArray()
+ }
+ const rot=x.rot.map((r,j)=>{
+   const b=q().fromArray(other.rot[j])
+   const visible=(image?.[endpoint[j]]?.[3]??1)>=.55
+   const weight=visible?gain(q().fromArray(center.rot[j]).angleTo(b),3):w
+   return q().fromArray(r).slerp(b,weight).toArray()
+ })
+ return {root:pos('root'),hip:pos('hip'),rot,score:x.score}
+}
 export function edit(clip,state){
  const {smooth,stationary,lift,fixes}=state
  const raw=state.poseKeys&&state.guided!==false?guidedFrames(clip.frames,state.poseKeys):clip.frames
@@ -235,7 +254,8 @@ export function edit(clip,state){
  let x=blend(f,f,0),weight=1
  for(let k=1;k<=smooth;k++)for(const n of [i-k,i+k])if(raw[n]){
  if(keys && (i>=first && i<=last)!==(n>=first && n<=last))continue
- const w=Math.exp(-2*k*k/((smooth+.2)**2));weight+=w;x=blend(x,raw[n],w/weight)
+ const w=Math.exp(-2*k*k/((smooth+.2)**2));weight+=w
+ x=state.adaptive?adaptiveBlend(x,f,raw[n],w/weight,clip.fps,k,clip.samples?.[i]?.image):blend(x,raw[n],w/weight)
  }
  x.hip[1]+=lift/100
  for(const c of fixes.filter(c=>c.type==='joint'&&c.a<=i&&c.b>=i)){
@@ -256,6 +276,7 @@ export function edit(clip,state){
  }
  const start=result[state.a].root
  const frames=result.map(x=>({...x,root:stationary?[0,0,0]:sub(v(...x.root),v(...start)).toArray()}))
+ if(state.autoPlant&&canPlant(clip,state))stabilize(clip,frames,state,fk)
  if(clip.analysis&&!keys&&!stationary&&!fixes.length)tagSupport(frames,clip.analysis)
  return frames
 }

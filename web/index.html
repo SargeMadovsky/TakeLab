@@ -2,12 +2,12 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TakeLab 0.2.2 · Студия движения</title>
+<title>TakeLab 0.3 · Студия движения</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <header>
  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m4 6 24 0 -5 6H10L4 6Zm12 6v16M7 17l9 11 9-11"/></svg>TakeLab</div>
- <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.2.2</span>
+ <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.3</span>
  <span class="push" id="local">● &nbsp; Локально</span>
  <button id="load">Открыть проект</button><input id="proj" type="file" accept=".json" hidden>
  <button id="save">Сохранить</button>
@@ -56,6 +56,8 @@
   <label title="Поиск бокового кувырка при извлечении из видео"><input type="checkbox" id="rolls" checked>Распознавать кувырок в профиль</label>
   <div id="rollInfo" class="msg" hidden></div>
   <button id="split" hidden>Видео рядом с 3D</button><progress hidden id="progress"></progress>
+  <button id="importT3" title="Выберите GLB со скелетом humanoid и при желании его _report.json">Импорт движения 2T3 · GLB</button>
+  <input id="t3Files" type="file" accept=".glb,.json" multiple hidden>
  </article></details>
  <details open><summary>02 &nbsp; Персонаж</summary><article>
   <input id="modelFile" type="file" accept=".glb" hidden>
@@ -70,6 +72,9 @@
  </article></details>
  <details open><summary>03 &nbsp; Обработка</summary><article>
   <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
+  <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
+  <label><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
+  <div id="plantInfo" class="msg" hidden></div>
   <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
   <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
   <label id="guideSwitch" hidden><input type="checkbox" id="guided">Ручные опорные позы</label>

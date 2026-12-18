@@ -3,7 +3,7 @@ import {LoadingManager, Box3} from './vendor/three.module.js'
 
 const embedded = uri => /^data:/i.test(uri)
 
-function readGLB(buffer) {
+export function readGLB(buffer) {
   const view = new DataView(buffer)
   if (buffer.byteLength<20 || view.getUint32(0,true)!==0x46546c67 ||
       view.getUint32(4,true)!==2 || view.getUint32(8,true)!==buffer.byteLength ||

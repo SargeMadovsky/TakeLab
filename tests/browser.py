@@ -11,6 +11,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('url')
 parser.add_argument('out', type=Path)
 parser.add_argument('--browser', choices=['chromium', 'firefox'], default='chromium')
+parser.add_argument('--two-t3', type=Path, default=ROOT/'tests'/'2t3', help='Каталог тестовой пары test.glb и test_report.json')
 parser.add_argument('--video', type=Path, help='Optional local video instead of the recorded demo')
 args = parser.parse_args()
 out = args.out.resolve()
@@ -57,6 +58,16 @@ with sync_playwright() as p:
     page.wait_for_selector('#stage canvas')
     assert '30 fps' in page.inner_text('#range')
     open_take(EX/'Jab_01.take.json')
+    assert not page.is_checked('#autoPlant') and not page.is_checked('#adaptive')
+    page.check('#autoPlant')
+    page.check('#adaptive')
+    auto=json.loads(download('qa','auto.json').read_text())['autoPlantDriftCm']
+    assert len(auto)==2 and all(p['max']<.1 for p in auto),auto
+    page.check('#stationary')
+    assert page.is_disabled('#autoPlant')
+    page.uncheck('#stationary')
+    page.uncheck('#autoPlant')
+    page.uncheck('#adaptive')
     page.click('#next')
     assert '0001' in page.inner_text('#time')
     scrub(42)
@@ -182,6 +193,11 @@ with sync_playwright() as p:
     page.wait_for_function("!document.querySelector('#video').seeking && Math.abs(document.querySelector('#video').currentTime-13/24)<0.001")
     shot('capture')
     take=json.loads(download('save','capture.take.json').read_text())
+    if not take.get('analysis'):
+        assert take['state']['autoPlant'] and take['state']['adaptive']
+        print('Contacts',page.inner_text('#plantInfo'),flush=True)
+    download('motion','capture-motion.json')
+    download('qa','capture-qa.json')
     assert take['source']=='video' and len(take['frames'])==len(take['samples']) and any(take['samples'])
     download('exportModel','capture.glb')
     assert not errors,errors
@@ -192,5 +208,19 @@ with sync_playwright() as p:
     page.click('#unload')
     page.select_option('#mode','bones')
     assert page.is_disabled('#exportModel')
+    if args.two_t3:
+        page.set_input_files('#t3Files', [args.two_t3/'test.glb',args.two_t3/'test_report.json'])
+        page.wait_for_function("document.querySelector('#source').textContent.includes('с отчётом')")
+        imported=json.loads(download('save','import.take.json').read_text())
+        assert imported['twoT3']['start']==3 and len(imported['frames'])==31
+        last=imported['frames'][-1]
+        assert last['score']==.9 and abs(last['root'][2]-1)<1e-6
+        assert abs(last['rot'][3][2]-1)<1e-6 and abs(last['rot'][7][2]-.5**.5)<1e-6
+        page.set_input_files('#t3Files',EX/'characters'/'long.glb')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Нужен исходный GLB')")
+        assert page.inner_text('#title')=='test'
+        open_take(out/'import.take.json')
+        assert page.input_value('#smooth')=='0'
+        print('2T3 import, report, invalid file and reopen OK',flush=True)
     assert not errors,errors
     browser.close()

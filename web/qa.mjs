@@ -1,4 +1,5 @@
 import {bones,fk} from './rig.mjs'
+import {supports} from './plants.mjs'
 export function review(frames,s,fps,rejected=[]){
 const report={firstSourceFrame:s.a,lastSourceFrame:s.b,fps,total:frames.length,noDetection:[],visibilityBelow065:[],rotationStepsOver45deg:[],feetMinHeightCm:[],plantDriftCm:[]}
 if(s.poseKeys&&s.guided!==false)report.manualPoseKeys=s.poseKeys.map(p=>p.k).filter(k=>k>=s.a&&k<=s.b)
@@ -20,5 +21,20 @@ for(const fix of s.fixes.filter(x=>x.type==='plant')){
  const drift=poses.slice(a-s.a,b-s.a+1).map(p=>p.h[fix.bone].distanceTo(first))
  report.plantDriftCm.push({a,b,bone:bones[fix.bone].name,max:+(Math.max(...drift)*100).toFixed(3)})
 }
-return report
+ if(s.autoPlant){
+   report.autoPlantDriftCm=[]
+   for(const bone of [12,20]){
+     for(let a=0;a<frames.length;){
+       if(!supports(frames[a]).includes(bone)){a++;continue}
+       let b=a,max=0
+       while(b+1<frames.length&&supports(frames[b+1]).includes(bone)){
+         b++
+         max=Math.max(max,poses[b].h[bone].distanceTo(poses[a].h[bone]))
+       }
+       report.autoPlantDriftCm.push({a:a+s.a,b:b+s.a,bone:bones[bone].name,max:+(max*100).toFixed(3)})
+       a=b+1
+     }
+   }
+ }
+ return report
 }

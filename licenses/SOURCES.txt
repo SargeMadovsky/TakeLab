@@ -67,3 +67,10 @@ https://raw.githubusercontent.com/Seyamalam/blood-league-kickoff/main/public/ass
 SHA-256 a466828c67a4acc9b2413212ce6d9cde235e3aed9b675680c14fd9673858f118
 
 TakeLab 0.2.2 uses the existing local Pose Landmarker, Three.js and test character listed above. No additional runtime libraries, external model weights or motion templates were added.
+
+TakeLab 0.3. Алгоритмы распознавания опоры и IK в web/plants.mjs адаптированы из
+ComfyUI-2T3-Mocap, t3mocap/contacts.py и t3mocap/ik.py, MIT, см. 2t3-mocap.txt.
+Copyright (c) 2026 Blue Lune AI / David
+https://github.com/DavidSchobl/ComfyUI-2T3-Mocap
+tests/2t3/test.glb — синтетические ключи TakeLab, записанные функцией write_glb из t3mocap/export.py.
+Отчёт синтетический. Код ComfyUI, модели SAM и Ultralytics в поставку не включены.
