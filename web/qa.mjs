@@ -1,11 +1,14 @@
 import {bones,fk} from './rig.mjs'
 import {supports} from './plants.mjs'
+import {flightPhase} from './flight.mjs'
 import {recoveredIndices} from './recovery.mjs'
 export function review(frames,s,fps,rejected=[],recovery){
 const report={firstSourceFrame:s.a,lastSourceFrame:s.b,fps,total:frames.length,noDetection:[],visibilityBelow065:[],rotationStepsOver45deg:[],feetMinHeightCm:[],plantDriftCm:[]}
 if(s.poseKeys&&s.guided!==false)report.manualPoseKeys=s.poseKeys.map(p=>p.k).filter(k=>k>=s.a&&k<=s.b)
 if(rejected.length)report.rejected=rejected.filter(k=>k>=s.a&&k<=s.b)
 const poses=frames.map(fk)
+const flights=[...new Set(frames.map(f=>flightPhase(f)?.event).filter(Boolean))]
+if(flights.length)report.flights=flights
 if(recovery){
  const recovered=new Set(recoveredIndices(recovery))
  report.recovered=[...recovered].filter(k=>k>=s.a&&k<=s.b)

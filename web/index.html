@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TakeLab 0.3.6 · Студия движения</title>
+<title>TakeLab 0.3.7 · Студия движения</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <body>
@@ -65,7 +65,7 @@
   <article id="settings1" hidden><div class="row"><h3>Обработка и правки</h3><button title="Закрыть" aria-label="Закрыть" data-close><i data-icon="X"></i></button></div>
    <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
   <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
-  <label><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
+  <label title="Для новых дублей из видео учитывает полёт и приземление. Фиолетовая линия между дорожками стоп показывает полёт, салатовая отметка — касание."><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
   <div id="plantInfo" class="msg" hidden></div>
   <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
   <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
@@ -109,7 +109,7 @@
    <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div>
    <label><input type="checkbox" id="alignLimbs" checked>Уточнять оси конечностей</label>
    <label><input type="checkbox" id="surface">Контакт с полом по мешу</label>
-   <div class="msg" id="contactHint" hidden>Нижняя точка модели удерживается на полу. Для движений с прыжками отключите эту настройку.</div>
+   <div class="msg" id="contactHint" hidden>В распознанном полёте сохраняется высота над полом. В остальных кадрах нижняя точка модели удерживается на полу.</div>
   </div>
    <div class="row"><button id="builtin">Рэн · демо</button>
    <button id="unload" disabled>Выгрузить</button></div>

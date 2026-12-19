@@ -1,4 +1,5 @@
 import {supports} from './plants.mjs'
+import {flightPhase} from './flight.mjs'
 const $=id=>document.getElementById(id)
 const board=new Image()
 board.src='jab-frames.png'
@@ -132,9 +133,14 @@ export function timeline(get,seek){
        if(flat.hasKey(i)){
          ctx.save();ctx.translate(x(i),a+row);ctx.rotate(Math.PI/4);fill('#cbf86e',-4,-4,8,8);ctx.restore()
        }
-     }else if(!$('raw').checked)for(const bone of supports(processed[i])){
+     }else if(!$('raw').checked){
+       const phase=flightPhase(processed[i])?.phase
+       if(phase==='air')fill('#bca5ff',l,a+row-1,Math.ceil(unit),2)
+       if(phase==='takeoff'||phase==='landing')fill(phase==='takeoff'?'#bca5ff':'#cbf86e',x(i)-1,a+row*.25,3,row*1.5)
+       for(const bone of supports(processed[i])){
        const c=bone===12?'#69dfba':'#75b7ff',top=a+row*(bone===12?.5:1.5)
        fill(c+'42',l,top-row*.25,Math.ceil(unit),row*.5);fill(c,l,top-1,Math.ceil(unit),2)
+       }
      }
    }
    for(const fix of st.fixes)fill('#ffac60',x(fix.a)-unit/2,height-3,(fix.b-fix.a+1)*unit,3)

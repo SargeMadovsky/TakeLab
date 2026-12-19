@@ -92,7 +92,7 @@ export async function exportGLB(model,solver,frames,fps,name,withMesh=true) {
         support.times.push(t/fps)
         support.values.push(v.x,v.y,v.z)
       }
-      if(previous)solver.refineContact(previous,current,(time,pos)=>add(k-1+time,pos))
+      if(previous)solver.refineContact(previous,current,(time,pos)=>add(k-1+time,pos),frames[k-1],frames[k])
       add(k,current[0].position)
       previous=current
     }

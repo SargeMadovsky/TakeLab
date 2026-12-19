@@ -1,6 +1,7 @@
 // Contact detection and two-bone IK adapted from 2T3 Mocap (MIT).
 // Copyright (c) 2026 Blue Lune AI / David. See licenses/2t3-mocap.txt.
 import {Vector3 as V,Quaternion as Q} from './vendor/three.module.js'
+import {findFlights,tagFlights,flightPhase} from './flight.mjs'
 
 const delta=(a,b)=>a.clone().sub(b)
 const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
@@ -22,7 +23,7 @@ export const canPlant=(clip,s)=>!fullSupport(clip)&&!s.stationary&&!(s.poseKeys&
 function segments(clip,frames,poses,foot,fixes,lift){
  const side=foot===12?0:1, fps=clip.fps
  const point=frames.map((f,k)=>{
-   if(f.score<.55||inSupport(clip,k))return null
+   if(f.score<.55||inSupport(clip,k)||flightPhase(f))return null
    const p=poses[k], ankle=p.h[foot]
    // On toe support the ankle can be high while the toe is on the floor.
    const sole=Math.min(p.t[foot].y,p.t[foot+1].y)-.035
@@ -105,14 +106,16 @@ function bend(f,p,shift,task){
 }
 
 export function stabilize(clip,frames,state,fk){
+ const events=clip.samples&&clip.solver===4&&clip.engine?.flight===1?findFlights(clip):[]
  const poses=frames.map(fk),lift=state.lift/100
+ tagFlights(frames,events,poses,lift)
  const tasks=[12,20].flatMap(i=>segments(clip,frames,poses,i,state.fixes,lift))
  const ramp=Math.max(1,Math.round(clip.fps*.08))
  const active=frames.map(()=>[])
  for(const t of tasks){
    for(let k=Math.max(0,t.a-ramp);k<=Math.min(frames.length-1,t.b+ramp);k++){
      const gap=Math.max(t.a-k,k-t.b,0)
-     if(gap&&(inSupport(clip,k)||frames[k].score<.55||poses[k].h[t.foot].distanceTo(t.target)>.16||
+     if(gap&&(flightPhase(frames[k])||inSupport(clip,k)||frames[k].score<.55||poses[k].h[t.foot].distanceTo(t.target)>.16||
        state.fixes.some(c=>c.a<=k&&k<=c.b+4)))continue
      const weight=1-gap/(ramp+1)
      const list=active[k],idx=list.findIndex(x=>x.task.foot===t.foot)
@@ -142,5 +145,38 @@ export function stabilize(clip,frames,state,fk){
      bend(f,p,shift,task)
    }
    tags.set(f,list.filter(x=>x.weight===1).map(x=>x.task.foot))
+ }
+ if(events.length)settle(clip,frames,state,fk,events,lift)
+}
+
+// Resolve penetration one leg at a time, retaining the crouch and the
+// ankle orientation. A locked foot and operator edits take priority.
+function settle(clip,frames,state,fk,events,lift){
+ const radius=Math.round(.6*clip.fps)
+ const floor=(p,i)=>Math.min(p.t[i].y,p.t[i+1].y)-.035-lift
+ for(const {takeoff,landing} of events){
+   for(const [start,dir] of [[takeoff,-1],[landing,1]]){
+     for(let d=0;d<=radius;d++){
+       const k=start+dir*d,f=frames[k]
+       if(!f?.score||inSupport(clip,k)||(d&&flightPhase(f)))break
+       if(state.fixes.some(c=>k>=c.a&&k<=c.b+(c.type==='plant'?4:0)))continue
+       const p=fk(f),low=Math.min(floor(p,12),floor(p,20))
+       // Near full extension a small change of ankle height can swing the
+       // knee by tens of degrees. Transfer the last part of push-off to
+       // the pelvis if neither foot is locked.
+       const share=dir<0&&!supports(f).length?Math.max(0,1-d/(.12*clip.fps)):0
+       const contact=Math.min(1,Math.max(0,.06*clip.fps-d+1))
+       const shift=low<0&&low>-.2?-low*share:low>0&&low<.15&&!supports(f).length?-low*contact:0
+       f.hip[1]+=shift
+       for(const foot of [12,20]){
+         const dy=-floor(p,foot)-shift
+         if(dy<.0001||dy>.2||supports(f).includes(foot))continue
+         const target=p.h[foot].clone()
+         target.y+=dy
+         const weight=Math.min(1,(radius-d)/(.12*clip.fps))
+         bend(f,p,new V(),{foot,target,rot:p.r[foot],weight})
+       }
+     }
+   }
  }
 }

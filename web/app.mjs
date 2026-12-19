@@ -1,4 +1,5 @@
 import {review} from './qa.mjs'
+import {flightPhase} from './flight.mjs'
 import {checkRecovery,recoveredIndices} from './recovery.mjs'
 import {checkAssistant} from './assistant.mjs'
 import {panel,reviewClip} from './assistant-ui.mjs'
@@ -90,6 +91,8 @@ function frame(i){
  const guided=st.poseKeys&&st.guided!==false&&!$('raw').checked&&cursor>=st.poseKeys[0].k&&cursor<=st.poseKeys.at(-1).k
  $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':recovered.has(cursor)?'ВОССТАНОВЛЕНО':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
  if(clip.twoT3&&!clip.twoT3.confidence&&!guided)$('measure').textContent='2T3 · БЕЗ ОЦЕНКИ ВИДИМОСТИ'
+ const phase=flightPhase(f)?.phase
+ if(phase)$('measure').textContent={takeoff:'ОТТАЛКИВАНИЕ',air:'ПОЛЁТ',landing:'ПРИЗЕМЛЕНИЕ'}[phase]+' · '+Math.round(f.score*100)+'%'
  $('measure').dataset.state=recovered.has(cursor)?'restored':!f.score?'bad':'ok'
  if(clip.source==='demo')$('measure').textContent=''
  syncVideo()
@@ -130,6 +133,10 @@ function update(){
      $('raw').checked?'Показан исходник без автоопоры.':
      counts.some(Boolean)?'Опора в выделении, кадров · левая (зелёная) '+counts[0]+' · правая (синяя) '+counts[1]:
      'В выделении нет уверенной опоры.'
+   if(!$('raw').checked){
+     const events=[...new Set(processed.slice(st.a,st.b+1).map(f=>flightPhase(f)?.event).filter(Boolean))]
+     for(const {takeoff,landing} of events)info.textContent+=' · Полёт '+(takeoff+1)+'–'+(landing-1)+', приземление '+landing
+   }
  }
  $('smVal').textContent=st.smooth+' кадр.';$('hiVal').textContent=st.lift+' см'
  $('range').textContent=st.a+' — '+st.b+'  ·  '+((st.b-st.a)/clip.fps).toFixed(3)+' с  ·  '+clip.fps+' fps'

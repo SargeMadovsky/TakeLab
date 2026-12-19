@@ -1,6 +1,7 @@
 import {Vector3,Quaternion,Matrix4,Matrix3} from './vendor/three.module.js'
 import {bones} from './rig.mjs'
 import {handSupport} from './roll.mjs'
+import {clearance} from './flight.mjs'
 import {floorSampler} from './contact.mjs'
 
 const rotation = matrix=>new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix)).normalize()
@@ -83,7 +84,7 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
     }
     if(height){
       const surface=height(frame)
-      slots[0].position.addScaledVector(vertical,-surface.min)
+      slots[0].position.addScaledVector(vertical,clearance(frame)*scale-surface.min)
       return surface
     }
   }
@@ -95,7 +96,8 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
   }
   // GLB players interpolate local joints, so the lowest vertex can change
   // between two supported poses. Only the translation track needs extra keys.
-  function refineContact(a,b,emit) {
+  function refineContact(a,b,emit,from,to) {
+    const h0=clearance(from)*scale,h1=clearance(to)*scale
     function subdivide(left,right,start,end,depth){
       const time=(start+end)/2
       for(let i=0;i<slots.length;i++){
@@ -104,7 +106,7 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
         if(s.position)s.position.lerpVectors(a[i].position,b[i].position,time)
       }
       const pos=slots[0].position.lerpVectors(left,right,.5)
-      const dy=height(null).min
+      const dy=height(null).min-(h0+(h1-h0)*time)
       if(depth>1&&Math.abs(dy)<.00035*scale)return
       const mid=pos.clone().addScaledVector(vertical,-dy)
       if(depth<6)subdivide(left,mid,start,time,depth+1)
