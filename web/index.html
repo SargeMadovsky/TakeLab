@@ -2,12 +2,12 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TakeLab 0.3.2 · Студия движения</title>
+<title>TakeLab 0.3.3 · Студия движения</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <header>
  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m4 6 24 0 -5 6H10L4 6Zm12 6v16M7 17l9 11 9-11"/></svg>TakeLab</div>
- <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.3.2</span>
+ <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.3.3</span>
  <span class="push" id="local">● &nbsp; Локально</span>
  <button id="load">Открыть проект</button><input id="proj" type="file" accept=".json" hidden>
  <button id="save">Сохранить</button>
@@ -54,6 +54,7 @@
   <div class="msg" id="source">Демо создано программно. Снимите одного человека в полный рост.</div>
   <div class="row"><select id="fps" aria-label="Частота анализа"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select><button id="track" disabled>Извлечь движение</button></div>
   <label title="Сверить движение суставов с соседними кадрами при следующем извлечении"><input type="checkbox" id="useFlow" checked>Оптический поток</label>
+  <label title="При следующем извлечении восстановить короткие пропуски между двумя позами. Для кувырка нужен оптический поток."><input type="checkbox" id="useRecovery" checked>Восстанавливать пропуски</label>
   <button id="split" hidden>Видео рядом с 3D</button><progress hidden id="progress"></progress>
   <button id="importT3" title="Выберите GLB со скелетом humanoid и при желании его _report.json">Импорт движения 2T3 · GLB</button>
   <input id="t3Files" type="file" accept=".glb,.json" multiple hidden>

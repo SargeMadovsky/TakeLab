@@ -1,10 +1,12 @@
 import {review} from './qa.mjs'
+import {checkRecovery,recoveredIndices} from './recovery.mjs'
 import {canPlant,fullSupport,supports} from './plants.mjs'
 import {importTwoT3} from './two-t3.mjs'
 import {demo,bones,edit} from './rig.mjs'
 import {viewer} from './view.mjs'
 import {characterUI} from './character-ui.mjs'
 const $=s=>document.getElementById(s), video=$('video'), status=(s,err=false)=>{$('status').textContent=s;$('status').classList.toggle('error',err)}
+let recovered=new Set()
 window.addEventListener('error',e=>status(e.message,true))
 const stage=viewer($('stage'))
 let clip,st,processed,cursor=0,playing=false,stamp=0,start=0,loaded=false,busy=false,sourceName='',abort=false
@@ -23,7 +25,7 @@ function frame(i){
  stage.pose(f)
  $('time').textContent=String(cursor).padStart(4,'0')+'  /  '+(cursor/clip.fps).toFixed(2)+' с'
  const guided=st.poseKeys&&st.guided!==false&&!$('raw').checked&&cursor>=st.poseKeys[0].k&&cursor<=st.poseKeys.at(-1).k
- $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
+ $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':recovered.has(cursor)?'ВОССТАНОВЛЕНО':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
  if(clip.twoT3&&!clip.twoT3.confidence&&!guided)$('measure').textContent='2T3 · БЕЗ ОЦЕНКИ ВИДИМОСТИ'
  syncVideo()
 }
@@ -55,7 +57,7 @@ function draw(){
  for(let i=0;i<n;i++){
  const f=clip.frames[i],g=clip.frames[Math.max(0,i-1)]
  let h=Math.min(88,7+f.rot.reduce((s,r,j)=>s+Math.acos(Math.min(1,Math.abs(r.reduce((s,x,k)=>s+x*g.rot[j][k],0)))),0)*clip.fps*3)
- ctx.fillStyle=f.score===0?'#f06b5e':f.score<.65?'#ffc376':i>=st.a&&i<=st.b?'#83bcbf':'#394856'
+ ctx.fillStyle=recovered.has(i)?'#bd9fff':f.score===0?'#f06b5e':f.score<.65?'#ffc376':i>=st.a&&i<=st.b?'#83bcbf':'#394856'
  ctx.fillRect(i*w,54-h/2,Math.max(1,w*.74),h)
  if(!$('raw').checked)for(const bone of supports(processed[i])){
    ctx.fillStyle=bone===12?'#8df4b5':'#85bcff'
@@ -85,6 +87,10 @@ function update(){
  const rejected=clip.rejected?.filter(i=>i>=st.a&&i<=st.b).length||0
  $('quality').textContent=clip.source==='demo'?'Синтетическое движение':'Пропуски '+(lost-rejected)+(rejected?' · отброшено '+rejected:'')+' · низкая видимость '+low
  $('quality').className=lost||low?'warn':''
+ if(clip.recovery&&lost){
+   const n=[...recovered].filter(i=>i>=st.a&&i<=st.b).length
+   $('quality').textContent='Пропуски '+(lost-rejected)+' · отброшено '+rejected+' · восстановлено '+n+' из '+lost+' · низкая видимость '+low
+ }
  if(clip.twoT3&&!clip.twoT3.confidence)$('quality').textContent='2T3 · без оценки видимости'
  if(st.poseKeys&&st.guided!==false&&!$('raw').checked)$('quality').textContent+=' · ручные позы '+st.poseKeys.filter(p=>p.k>=st.a&&p.k<=st.b).length
  $('edits').textContent=st.fixes.length?st.fixes.map(c=>bones[c.bone].name+' ['+c.a+'–'+c.b+'] '+(c.deg?c.deg.join('/'):'опора')).join(' · '):'Выделите интервал кнопками начала и конца. Опора фиксирует лодыжку сдвигом тела.'
@@ -109,7 +115,10 @@ function valid(c,s){
  }
 }
 function init(c,s){
- valid(c,s);pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
+ valid(c,s)
+ if(c.recovery!==undefined)checkRecovery(c,c.recovery)
+ recovered=new Set(recoveredIndices(c.recovery))
+ pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
    adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c)}
  for(const id of ['adaptive','autoPlant'])$(id).checked=!!st[id]
  $('guideSwitch').hidden=!st.poseKeys
@@ -153,7 +162,7 @@ function motion(){
  return {version:1,name:clip.name,source:clip.source,fps:clip.fps,bones,frames:processed.slice(st.a,st.b+1)}
 }
 $('motion').onclick=()=>save(new Blob([JSON.stringify(motion())]),'_Motion.json')
-$('qa').onclick=()=>save(new Blob([JSON.stringify(review(motion().frames,st,clip.fps,clip.rejected),null,2)]),'_QA.json')
+$('qa').onclick=()=>save(new Blob([JSON.stringify(review(motion().frames,st,clip.fps,clip.rejected,clip.recovery),null,2)]),'_QA.json')
 $('save').onclick=()=>save(new Blob([JSON.stringify({...clip,state:st,character:characters.project()})]),'.take.json')
 $('load').onclick=()=>$('proj').click()
 function detachVideo(){
@@ -205,7 +214,7 @@ $('videoFile').onchange=e=>{
 $('track').onclick=async()=>{
  if(busy){abort=true;return}
  busy=true;pause();loaded=false;abort=false
- const controls=['load','choose','bake','fps','importT3','useFlow']
+ const controls=['load','choose','bake','fps','importT3','useFlow','useRecovery']
  for(const k of controls)$(k).disabled=true
  $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
  try{
@@ -213,15 +222,17 @@ $('track').onclick=async()=>{
  const {extract}=await import('./capture.mjs')
  const c=await extract(video,+$('fps').value,sourceName,(i,n,retry)=>{
  if(abort)throw Error('Обработка остановлена')
- $('progress').value=i/n;status((retry==='flow'?'Оптический поток · ':retry?'Проверка сторон тела · ':'Извлечение позы · ')+i+' / '+n)
- },$('useFlow').checked)
+ const phase=retry==='recovery'?'Восстановление поз':retry==='flow'?'Оптический поток':retry?'Проверка сторон тела':'Извлечение позы'
+ $('progress').value=i/n;status(phase+' · '+i+' / '+n)
+ },$('useFlow').checked,$('useRecovery').checked)
  loaded=true;init(c)
  characters.capture(fullSupport(c))
  matchCamera()
  const weak=c.frames.filter(f=>f.score<.65).length
  const adjusted=new Set(c.flow?.turns.map(t=>t.k))
  for(const {a,b} of c.flow?.spans??[])for(let k=a+1;k<b;k++)adjusted.add(k)
- const result=c.flow?(adjusted.size?' Кадров с поправками по оптическому потоку — '+adjusted.size+'.':' Оптический поток не внёс поправок.'):''
+ const result=(adjusted.size?' Кадров с поправками суставов — '+adjusted.size+'.':'')+
+   (recovered.size?' Восстановлено поз — '+recovered.size+'. Они отмечены фиолетовым.':'')
  status('Движение извлечено.'+result+(weak>c.frames.length/2?' На большей части записи тело видно плохо. Сравните позы с видео.':' Проверьте результат в режиме «Видео рядом с 3D».'),weak>c.frames.length/2)
  }catch(e){status(e.message,true);console.error(e)}finally{
  busy=false;for(const k of controls)$(k).disabled=false
@@ -233,7 +244,7 @@ $('bake').onclick=async()=>{
  try{
  status('Blender записывает ключи и экспортирует скелет…')
  const data=motion()
- const r=await fetch('/bake',{method:'POST',headers:{'X-TakeLab':'1','Content-Type':'application/json'},body:JSON.stringify({motion:data,qa:review(data.frames,st,clip.fps,clip.rejected)})})
+ const r=await fetch('/bake',{method:'POST',headers:{'X-TakeLab':'1','Content-Type':'application/json'},body:JSON.stringify({motion:data,qa:review(data.frames,st,clip.fps,clip.rejected,clip.recovery)})})
  if(!r.ok)throw Error('Blender не завершил экспорт. Проверьте окно запуска. HTTP '+r.status)
  save(await r.blob(),'_3D.zip');status('В архиве — Take.fbx, Take.blend, Motion.json и QA.json')
  }catch(e){status(e.message,true)}finally{$('bake').disabled=false;$('load').disabled=false;$('choose').disabled=$('importT3').disabled=false;$('track').disabled=video.hidden||!video.duration||video.duration>60}

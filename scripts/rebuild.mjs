@@ -3,6 +3,7 @@ import {review} from '../web/qa.mjs'
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {bones,edit,solve} from '../web/rig.mjs'
+import {applyRecovery,checkRecovery} from '../web/recovery.mjs'
 const [src,dir,flag]=process.argv.slice(2)
 if(!dir)throw Error('node scripts/rebuild.mjs clip.take.json NEW_DIRECTORY [--resolve]')
 let c=JSON.parse(readFileSync(src,'utf8'))
@@ -10,11 +11,13 @@ const s=c.state
 if(c.version!==1||!s||!Number.isInteger(s.a)||!Number.isInteger(s.b)||s.a<0||s.b<=s.a||s.b>=c.frames.length||c.frames.length>3601||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||s.fixes.length>200)throw Error('Invalid .take.json')
 if(flag==='--resolve'){
  if(!c.samples||c.samples.length!==c.frames.length)throw Error('No original video landmarks')
+ const {recovery}=c
  c=solve(c.samples,c.aspect,c.fps,c.name,c.solver??1,c.evidence,c.flow)
-}
+ if(recovery!==undefined)c=applyRecovery(c,recovery)
+}else if(c.recovery!==undefined)checkRecovery(c,c.recovery)
 const frames=edit(c,s).slice(s.a,s.b+1)
 const motion={version:1,name:c.name,source:c.source,fps:c.fps,bones,frames}
-const report=review(frames,s,c.fps,c.rejected)
+const report=review(frames,s,c.fps,c.rejected,c.recovery)
 mkdirSync(dir)
 writeFileSync(join(dir,'Motion.json'),JSON.stringify(motion))
 writeFileSync(join(dir,'QA.json'),JSON.stringify(report,null,2))

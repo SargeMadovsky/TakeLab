@@ -82,3 +82,5 @@ Copyright (c) 2026 Selim.py. MIT, см. opensprite.txt.
 https://github.com/selimagirel/OpenSprite/blob/main/src/flow.ts
 Git blob 2f7fa10c2abd0032dafdedd8d6e5478a4925cc91
 Графика, модели и зависимости OpenSprite в поставку не входят.
+
+TakeLab 0.3.3. Восстановление поз в web/recovery.mjs использует существующие Three.js и функции web/flow.mjs (см. three.txt и opensprite.txt). Дополнительных моделей и зависимостей нет. Исходные записи, разметка и результаты проверки не входят в поставку.

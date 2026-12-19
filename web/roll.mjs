@@ -125,7 +125,7 @@ function rate(rows){
   for(const [i,x] of rows)for(const [j,y] of rows)if(j>i)slopes.push((y-x)/(j-i))
   return median(slopes)
 }
-function height({h,t}){
+export function height({h,t}){
   return -Math.min(...[12,13,20,21].map(i=>Math.min(h[i].y,t[i].y)-.035),
    ...[9,17].map(i=>Math.min(h[i].y,t[i].y)-.04),t[5].y-.02,h[5].y-.08,
    h[3].y-.13,h[2].y-.11,h[1].y-.10)

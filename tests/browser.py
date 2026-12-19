@@ -179,6 +179,7 @@ with sync_playwright() as p:
     page.select_option('#projection','perspective')
     page.select_option('#fps','24')
     assert page.is_checked('#useFlow')
+    assert page.is_checked('#useRecovery')
     page.uncheck('#useFlow')
     assert not page.is_checked('#useFlow')
     page.check('#useFlow')
@@ -208,6 +209,8 @@ with sync_playwright() as p:
     take=json.loads(download('save','capture.take.json').read_text())
     assert take['solver']==4 and not take['state'].get('poseKeys') and not take['state']['fixes']
     assert take['flow']['version']==1 and set(take['flow'])=={'version','turns','spans'}
+    assert take['recovery']['version']==1 and isinstance(take['recovery']['gaps'],list)
+    assert page.is_enabled('#useRecovery')
     assert page.is_enabled('#useFlow')
     if not args.video:
         assert not take.get('analysis') and not page.is_checked('#surface')

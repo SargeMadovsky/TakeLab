@@ -3,6 +3,8 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import io,os,sys,tempfile,zipfile,shutil,subprocess,threading,webbrowser,json,functools
 HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE/'scripts'))
+import studio_api
 try:
     import bpy
     BLENDER=bpy.app.binary_path
@@ -23,7 +25,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control','no-cache')
         super().end_headers()
     def do_POST(self):
-        if not self.valid() or self.path!='/bake' or self.headers.get('X-TakeLab')!='1':return self.send_error(403)
+        if not self.valid() or self.headers.get('X-TakeLab')!='1':return self.send_error(403)
+        if self.path.startswith('/studio/'):return studio_api.handle(self)
+        if self.path!='/bake':return self.send_error(403)
         if not BLENDER:return self.send_error(503,'Blender unavailable')
         if not lock.acquire(False):return self.send_error(409)
         try:
