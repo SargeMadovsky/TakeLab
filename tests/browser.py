@@ -178,6 +178,10 @@ with sync_playwright() as p:
     page.select_option('#mode','rest')
     page.select_option('#projection','perspective')
     page.select_option('#fps','24')
+    assert page.is_checked('#useFlow')
+    page.uncheck('#useFlow')
+    assert not page.is_checked('#useFlow')
+    page.check('#useFlow')
     page.click('#track')
     page.wait_for_function("document.querySelector('#progress').hidden",timeout=240000)
     assert '24 fps' in page.inner_text('#range'),page.inner_text('#status')
@@ -203,6 +207,8 @@ with sync_playwright() as p:
     shot('capture')
     take=json.loads(download('save','capture.take.json').read_text())
     assert take['solver']==4 and not take['state'].get('poseKeys') and not take['state']['fixes']
+    assert take['flow']['version']==1 and set(take['flow'])=={'version','turns','spans'}
+    assert page.is_enabled('#useFlow')
     if not args.video:
         assert not take.get('analysis') and not page.is_checked('#surface')
         # The recorded jab faces the camera. Verify the side of the punch.

@@ -205,7 +205,7 @@ $('videoFile').onchange=e=>{
 $('track').onclick=async()=>{
  if(busy){abort=true;return}
  busy=true;pause();loaded=false;abort=false
- const controls=['load','choose','bake','fps','importT3']
+ const controls=['load','choose','bake','fps','importT3','useFlow']
  for(const k of controls)$(k).disabled=true
  $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
  try{
@@ -213,13 +213,16 @@ $('track').onclick=async()=>{
  const {extract}=await import('./capture.mjs')
  const c=await extract(video,+$('fps').value,sourceName,(i,n,retry)=>{
  if(abort)throw Error('Обработка остановлена')
- $('progress').value=i/n;status((retry?'Проверка сторон тела · ':'Извлечение позы · ')+i+' / '+n)
- })
+ $('progress').value=i/n;status((retry==='flow'?'Оптический поток · ':retry?'Проверка сторон тела · ':'Извлечение позы · ')+i+' / '+n)
+ },$('useFlow').checked)
  loaded=true;init(c)
  characters.capture(fullSupport(c))
  matchCamera()
  const weak=c.frames.filter(f=>f.score<.65).length
- status(weak>c.frames.length/2?'Движение извлечено. На большей части записи тело видно плохо. Сравните позы с видео.':'Движение извлечено. Проверьте результат в режиме «Видео рядом с 3D».',weak>c.frames.length/2)
+ const adjusted=new Set(c.flow?.turns.map(t=>t.k))
+ for(const {a,b} of c.flow?.spans??[])for(let k=a+1;k<b;k++)adjusted.add(k)
+ const result=c.flow?(adjusted.size?' Кадров с поправками по оптическому потоку — '+adjusted.size+'.':' Оптический поток не внёс поправок.'):''
+ status('Движение извлечено.'+result+(weak>c.frames.length/2?' На большей части записи тело видно плохо. Сравните позы с видео.':' Проверьте результат в режиме «Видео рядом с 3D».'),weak>c.frames.length/2)
  }catch(e){status(e.message,true);console.error(e)}finally{
  busy=false;for(const k of controls)$(k).disabled=false
  $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)

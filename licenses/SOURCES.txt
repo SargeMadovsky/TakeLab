@@ -76,3 +76,9 @@ tests/2t3/test.glb — синтетические ключи TakeLab, запис
 Отчёт синтетический. Код ComfyUI, модели SAM и Ultralytics в поставку не включены.
 
 TakeLab 0.3.1 использует прежние локальные библиотеки и веса. Новых сторонних компонентов нет. Тестовые записи человека и модель Quaternius в поставку не входят.
+
+TakeLab 0.3.2. В web/flow.mjs адаптированы пирамида яркости и поиск смещения из OpenSprite, src/flow.ts.
+Copyright (c) 2026 Selim.py. MIT, см. opensprite.txt.
+https://github.com/selimagirel/OpenSprite/blob/main/src/flow.ts
+Git blob 2f7fa10c2abd0032dafdedd8d6e5478a4925cc91
+Графика, модели и зависимости OpenSprite в поставку не входят.

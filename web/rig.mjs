@@ -164,7 +164,7 @@ function repairLimbs(frames,observations,fps){
  }
 }
 
-export function solve(samples,aspect,fps,name,solver=4,evidence){
+export function solve(samples,aspect,fps,name,solver=4,evidence,flow){
  const observations=solver>=2?filterTrack(samples,aspect,fps):samples
  const out=[], good=observations.filter(Boolean)
  if(!good.length)throw Error('Человек не найден. Проверьте, что он целиком в кадре.')
@@ -252,7 +252,38 @@ export function solve(samples,aspect,fps,name,solver=4,evidence){
      }
    }
  }
- return clip
+ return flow?applyFlow(clip,flow):clip
+}
+// Optional replayable correction layer on a freshly solved clip. Copy only
+// touched rotations. Interpolated/held poses may share arrays with anchors.
+export function applyFlow(clip,flow){
+ if(clip.solver!==4||clip.flow||flow.version!==1||!Array.isArray(flow.spans)||!Array.isArray(flow.turns))
+   throw Error('Неподдерживаемая версия оптического потока')
+ const frames=clip.frames.slice()
+ const valid=k=>Number.isInteger(k)&&frames[k]?.score>0&&!inSupport(clip,k)
+ const put=(k,j,r)=>{
+   if(frames[k]===clip.frames[k])frames[k]={...frames[k],rot:frames[k].rot.slice()}
+   frames[k].rot[j]=r.normalize().toArray()
+ }
+ for(const {a,b,bone} of flow.spans){
+   if(![7,15].includes(bone)||!valid(a)||!valid(b)||b<=a+1||b-a>Math.ceil(.18*clip.fps))
+     throw Error('Неверный интервал оптического потока')
+   for(let k=a+1;k<b;k++){
+     if(!valid(k))throw Error('Нет позы для поправки оптического потока')
+     for(const j of [bone,bone+1])put(k,j,q().fromArray(clip.frames[a].rot[j])
+       .slerp(q().fromArray(clip.frames[b].rot[j]),(k-a)/(b-a)))
+   }
+ }
+ for(const {k,bone,delta} of flow.turns){
+   if(!valid(k)||![7,8,10,11,15,16,18,19].includes(bone)||!Number.isFinite(delta)||Math.abs(delta)>.26)
+     throw Error('Неверный поворот оптического потока')
+   const {r}=fk(frames[k])
+   const world=turn(0,0,delta).multiply(r[bone])
+   put(k,bone,r[bones[bone].parent].clone().invert().multiply(world))
+   // Keep the next segment's absolute orientation, including the foot.
+   if(bone!==8&&bone!==16)put(k,bone+1,world.clone().invert().multiply(r[bone+1]))
+ }
+ return {...clip,frames,flow}
 }
 function blend(a,b,t){return {root:mix(v(...a.root),v(...b.root),t).toArray(),hip:mix(v(...a.hip),v(...b.hip),t).toArray(),score:a.score,rot:a.rot.map((r,i)=>q().fromArray(r).slerp(q().fromArray(b.rot[i]),t).toArray())}}
 // Explicit operator-supplied pose keys are an optional, reversible layer.

@@ -1,5 +1,6 @@
 import {FilesetResolver,PoseLandmarker} from './vendor/vision.mjs'
-import {solve} from './rig.mjs'
+import {solve,applyFlow} from './rig.mjs'
+import {estimateFlow} from './flow.mjs'
 import {silhouette} from './roll.mjs'
 async function seek(video,t){
  if(Math.abs(video.currentTime-t)<.00001&&video.readyState>=2&&!video.seeking)return
@@ -103,7 +104,7 @@ async function retry(video,model,canvas,samples,fps,d,progress){
  return hits>=samples.length*.85?out:null
 }
 
-export async function extract(video,fps,name,progress){
+export async function extract(video,fps,name,progress,useFlow=true){
  const vision=await FilesetResolver.forVisionTasks('./vendor/wasm')
  const create=runningMode=>PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'./vendor/pose.task',delegate:'CPU'},runningMode,numPoses:1,minPoseDetectionConfidence:.45,minTrackingConfidence:.5,minPosePresenceConfidence:.45})
  const model=await create('VIDEO')
@@ -143,5 +144,9 @@ export async function extract(video,fps,name,progress){
  const clip=solve(second||samples,aspect,fps,name,4,
    interval=>silhouette(luma,w,h,fps,interval))
  if(second)clip.firstPass=samples
- return clip
+ if(!useFlow)return clip
+ progress(0,n,'flow')
+ const flow=await estimateFlow(clip,luma,w,h,progress)
+ progress(n,n,'flow')
+ return applyFlow(clip,flow)
 }

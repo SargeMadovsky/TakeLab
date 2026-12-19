@@ -8,7 +8,7 @@
 
 ```powershell
 node tests/fixtures.mjs
-node --test tests/motion.test.mjs tests/inversions.test.mjs tests/roll.test.mjs tests/plants.test.mjs
+node --test tests/motion.test.mjs tests/inversions.test.mjs tests/roll.test.mjs tests/plants.test.mjs tests/flow.test.mjs
 node scripts/rebuild.mjs examples/Jab_01.take.json audit_v1
 ```
 
@@ -51,6 +51,12 @@ Select-String -Path "$out/unity.log" -Pattern 'TAKELAB '
 ```
 
 $editor — полный путь к Unity.exe, $project — полный путь к тестовому проекту. Скрипт проверяет 30 fps, 3 с, изменение позиции кисти между 0 и 1,4 с на Generic, затем валидность созданного Humanoid Avatar. Порядок пакетного запуска сверялся по using-unity/SKILL.md, unity-cli.md и build-run-test.md. В этом сеансе Unity CLI не нашёл нестандартный каталог установки, использован напрямую Unity.exe.
+
+## Проверка 0.3.2
+
+Сравните два извлечения с одной частотой, с оптическим потоком и без него. Проверьте одинаковые samples, число пропусков, отклонённые кадры, времена опор, высоту и дрейф стоп. Включённому режиму соответствует flow.version = 1, при выключенном поле отсутствует. Заново откройте сохранённый проект и сравните QA с пересчётом --resolve. Для слабой текстуры, пропусков, границы кадра, настоящего резкого жеста и защиты опор предусмотрены tests/flow.test.mjs.
+
+В Firefox на прыжке при 30 кадрах/с скорректированы кадры 42…45. При сглаживании 2 число локальных поворотов свыше 45° сократилось с 8 до 4. На кувырке при 30 кадрах/с изменений нет, остались 15 пропусков и 12 отброшенных кадров. QA при повторном расчёте совпал. В вариантах с потоком и без него максимальное расхождение компонент после IK между Firefox и Node.js на прыжке около 1,35 × 10⁻⁸. Измерения на двух записях не подтверждают общую точность 3D-захвата.
 
 ## Проверка 0.3.1
 
