@@ -5,9 +5,18 @@ import {panel,reviewClip} from './assistant-ui.mjs'
 import {canPlant,fullSupport,supports} from './plants.mjs'
 import {importTwoT3} from './two-t3.mjs'
 import {demo,bones,edit} from './rig.mjs'
-import {viewer} from './view.mjs'
+import {workspace,scenes,icon,pressed} from './studio.mjs'
+import {timeline} from './timeline.mjs'
+import {flatStudio,checkFlat} from './flat.mjs'
 import {characterUI} from './character-ui.mjs'
-const $=s=>document.getElementById(s), video=$('video'), status=(s,err=false)=>{$('status').textContent=s;$('status').classList.toggle('error',err)}
+const $=s=>document.getElementById(s), video=$('video')
+let timer,previous
+function status(message,err=false){
+ const box=$('status')
+ box.textContent=message;box.classList.toggle('error',err);box.classList.add('show')
+ clearTimeout(timer)
+ timer=setTimeout(()=>box.classList.remove('show'),err?7500:3200)
+}
 let recovered=new Set()
 let reviewController,trackController
 const assistant=panel(runAssistant,enabled=>{
@@ -44,29 +53,49 @@ async function runAssistant(){
  }
 }
 window.addEventListener('error',e=>status(e.message,true))
-const stage=viewer($('stage'))
+const ui=workspace(),stage=scenes()
 let clip,st,processed,cursor=0,playing=false,stamp=0,start=0,loaded=false,busy=false,sourceName='',abort=false
+let flat,redo=[]
+const get=()=>({clip,processed,st,cursor,loaded,busy,recovered,flat,playing})
+const jump=i=>{pause();frame(i)}
+const strip=timeline(get,jump)
+flat=flatStudio({get,save,status,jump,pause,refresh:()=>{history();draw();frame(cursor)},ui})
 for(let i=1;i<bones.length;i++)$('bone').add(new Option(bones[i].name,i))
 $('bone').value=7
-function pause(){playing=false;$('play').textContent='▶︎'}
+function pause(){
+ const wasPlaying=playing
+ playing=false;video.pause();icon($('play'),'Play')
+ if(clip)syncVideo()
+ if(wasPlaying&&flat.active)flat.show()
+}
 function toggle(){
  if(busy)return
  if(playing)return pause()
- playing=true;stamp=performance.now();start=cursor>=st.b||cursor<st.a?st.a:cursor;$('play').textContent='Ⅱ'
+ playing=true;stamp=performance.now();start=cursor>=st.b||cursor<st.a?st.a:cursor;icon($('play'),'Pause')
+ if(loaded){
+   video.currentTime=start/clip.fps
+   video.playbackRate=+$('speed').value
+   video.play().catch(()=>{if(playing&&loaded){pause();status('Не удалось запустить видео',true)}})
+ }
 }
 function frame(i){
  cursor=Math.min(clip.frames.length-1,Math.max(0,i))
  $('scrub').value=cursor
  const f=($('raw').checked?clip.frames:processed)[cursor]
- stage.pose(f)
- $('time').textContent=String(cursor).padStart(4,'0')+'  /  '+(cursor/clip.fps).toFixed(2)+' с'
+ if(!flat.active)stage.pose(f)
+ flat.show()
+ strip.position()
+ const sec=cursor/clip.fps
+ $('time').innerHTML='<b>'+String(cursor).padStart(4,'0')+'</b> / '+String(clip.frames.length-1).padStart(3,'0')+'<span>   │  '+String(Math.floor(sec/60)).padStart(2,'0')+':'+(sec%60).toFixed(3).padStart(6,'0')+'</span>'
  const guided=st.poseKeys&&st.guided!==false&&!$('raw').checked&&cursor>=st.poseKeys[0].k&&cursor<=st.poseKeys.at(-1).k
  $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':recovered.has(cursor)?'ВОССТАНОВЛЕНО':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
  if(clip.twoT3&&!clip.twoT3.confidence&&!guided)$('measure').textContent='2T3 · БЕЗ ОЦЕНКИ ВИДИМОСТИ'
+ $('measure').dataset.state=recovered.has(cursor)?'restored':!f.score?'bad':'ok'
+ if(clip.source==='demo')$('measure').textContent=''
  syncVideo()
 }
 function syncVideo(){
- if(!loaded||busy||video.seeking)return
+ if(!loaded||busy||playing||video.seeking)return
  const t=cursor/clip.fps
  if(Math.abs(video.currentTime-t)>.0001)video.currentTime=t
 }
@@ -77,30 +106,15 @@ function matchCamera(){
  stage.view(0)
  stage.fit()
 }
-function splitVideo(split){
- $(split?'workspace':'monitor').append(video)
- $('monitor').hidden=split||video.hidden
- $('split').textContent=split?'Свернуть видео':'Видео рядом с 3D'
- if(split&&loaded)matchCamera()
-}
-$('split').onclick=()=>splitVideo(video.parentElement.id!=='workspace')
-$('speed').onchange=()=>{if(playing){stamp=performance.now();start=cursor}}
-function draw(){
- const c=$('wave'),ctx=c.getContext('2d'),n=clip.frames.length
- c.width=c.clientWidth*2;c.height=108
- const w=c.width/n
- ctx.fillStyle='#10141a';ctx.fillRect(0,0,c.width,108);ctx.fillStyle='#283846';ctx.fillRect(st.a*w,0,(st.b-st.a+1)*w,108)
- for(let i=0;i<n;i++){
- const f=clip.frames[i],g=clip.frames[Math.max(0,i-1)]
- let h=Math.min(88,7+f.rot.reduce((s,r,j)=>s+Math.acos(Math.min(1,Math.abs(r.reduce((s,x,k)=>s+x*g.rot[j][k],0)))),0)*clip.fps*3)
- ctx.fillStyle=recovered.has(i)?'#bd9fff':f.score===0?'#f06b5e':f.score<.65?'#ffc376':i>=st.a&&i<=st.b?'#83bcbf':'#394856'
- ctx.fillRect(i*w,54-h/2,Math.max(1,w*.74),h)
- if(!$('raw').checked)for(const bone of supports(processed[i])){
-   ctx.fillStyle=bone===12?'#8df4b5':'#85bcff'
-   ctx.fillRect(i*w,bone===12?0:6,Math.ceil(w),4)
- }
- }
- for(const c of st.fixes){ctx.fillStyle='#ffac60';ctx.fillRect(c.a*w,98,(c.b-c.a+1)*w,5)}
+$('split').onclick=matchCamera
+$('speed').onchange=()=>{if(playing){stamp=performance.now();start=cursor;video.playbackRate=+$('speed').value}}
+function draw(){strip.draw()}
+function tracks(){stage.tracks($('raw').checked?clip.frames:processed,$('contacts').checked,$('trails').checked)}
+$('contacts').onchange=$('trails').onchange=tracks
+function history(){
+ $('undo').disabled=flat.active?!flat.canUndo():!st.fixes.length
+ $('redo').disabled=flat.active?!flat.canRedo():!redo.length
+ $('undoFix').disabled=!st.fixes.length
 }
 function update(){
  processed=edit(clip,st)
@@ -130,10 +144,12 @@ function update(){
  if(clip.twoT3&&!clip.twoT3.confidence)$('quality').textContent='2T3 · без оценки видимости'
  if(st.poseKeys&&st.guided!==false&&!$('raw').checked)$('quality').textContent+=' · ручные позы '+st.poseKeys.filter(p=>p.k>=st.a&&p.k<=st.b).length
  $('edits').textContent=st.fixes.length?st.fixes.map(c=>bones[c.bone].name+' ['+c.a+'–'+c.b+'] '+(c.deg?c.deg.join('/'):'опора')).join(' · '):'Выделите интервал кнопками начала и конца. Опора фиксирует лодыжку сдвигом тела.'
- $('undo').disabled=!st.fixes.length
+ stage.bounds(clip.source==='demo'?null:$('raw').checked?clip.frames:processed)
+ tracks();flat.invalidate();history()
  draw();frame(cursor)
 }
 function valid(c,s){
+ checkFlat(c.projection2d,c.frames?.length)
  checkAssistant(c.assistant,c.frames?.length,c.fps)
  if(s?.assisted!==undefined&&(typeof s.assisted!=='boolean'||s.assisted&&!c.assistant))throw Error('Ошибка состояния ассистента')
  if(c.twoT3?.contacts&&(!Array.isArray(c.twoT3.contacts)||c.twoT3.contacts.length!==2||
@@ -157,31 +173,47 @@ function init(c,s){
  if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  recovered=new Set(recoveredIndices(c.recovery))
  $('consent').checked=false
- pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
+ pause();redo=[];clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
    adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c)}
  assistant.update(clip,st)
  for(const id of ['adaptive','autoPlant'])$(id).checked=!!st[id]
  $('guideSwitch').hidden=!st.poseKeys
  $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
- $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'ДЕМО':'ЗАПИСЬ';$('scrub').max=c.frames.length-1;cursor=st.a;update()
+ $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'Демо':c.twoT3?'2T3':'Дубль'
+ $('magnification').value=1;cursor=st.a
+ if(video.hidden){
+   $('sourceLabel').textContent=c.source==='demo'?'Jab · раскадровка':'Загрузить видео'
+   $('videoMeta').textContent=c.source==='demo'?'Демо · 30 к/с':'Нет видео'
+ }
+ flat.restore(c.projection2d)
+ update()
  const follow=!!(st.poseKeys||c.analysis)
  if($('follow').checked||follow){$('follow').checked=follow;stage.follow(follow)}
+ stage.fit()
 }
 function tick(now){
  if(playing){
- const n=st.b-st.a+1
- const k=st.a+((start-st.a+Math.floor((now-stamp)/1000*clip.fps*Number($('speed').value)))%n)
- if(cursor!==k)frame(k)
+ let k=loaded?Math.floor(video.currentTime*clip.fps+1e-4):start+Math.floor((now-stamp)/1000*clip.fps*Number($('speed').value))
+ if(k>st.b||loaded&&video.ended){
+   const repeat=pressed('loop')
+   pause();frame(repeat?st.a:st.b);if(repeat)toggle()
+ }else if(k>=st.a&&cursor!==k)frame(k)
  }
  requestAnimationFrame(tick)
 }
 init(demo());frame(40);requestAnimationFrame(tick)
 const characters=characterUI(stage,{status,save,pause,motion})
-new ResizeObserver(draw).observe($('strip'))
+characters.builtin()
+$('first').onclick=()=>jump(st.a);$('last').onclick=()=>jump(st.b)
+$('demo').onclick=()=>{
+ if(busy)return
+ detachVideo();init(demo());frame(40);characters.builtin();matchCamera()
+ $('source').textContent='Демонстрационный дубль с раскадровкой.'
+}
 $('play').onclick=toggle
 $('back').onclick=()=>{pause();frame(cursor-1)};$('next').onclick=()=>{pause();frame(cursor+1)}
-$('scrub').oninput=e=>{pause();frame(+e.target.value)}
+
 $('in').onclick=()=>{pause();st.a=Math.min(cursor,st.b-1);update()};$('out').onclick=()=>{pause();st.b=Math.max(cursor,st.a+1);update()}
 $('all').onclick=()=>{pause();st.a=0;st.b=clip.frames.length-1;update()}
 for(const k of ['smooth','lift','stationary'])$(k).oninput=()=>{st.smooth=+$('smooth').value;st.lift=+$('lift').value;st.stationary=$('stationary').checked;update()}
@@ -191,10 +223,13 @@ $('raw').onchange=()=>{update();if($('raw').checked)status('Просмотр и�
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>stage.view(b.dataset.view))
 $('home').onclick=stage.reset
 $('follow').onchange=()=>stage.follow($('follow').checked)
-function fix(c){pause();if(st.fixes.length>=200)return status('Лимит правок',true);st.fixes.push({...c,a:st.a,b:st.b});$('raw').checked=false;update();status('Правка применена. Кнопка «Весь клип» восстановит границы экспорта.')}
+function fix(c){pause();if(st.fixes.length>=200)return status('Лимит правок',true);redo=[];st.fixes.push({...c,a:st.a,b:st.b});$('raw').checked=false;update();status('Правка применена. Кнопка «Весь клип» восстановит границы экспорта.')}
 $('apply').onclick=()=>fix({type:'joint',bone:+$('bone').value,deg:['rx','ry','rz'].map(id=>Math.max(-180,Math.min(180,+$(id).value||0)))})
 document.querySelectorAll('[data-foot]').forEach(b=>b.onclick=()=>fix({type:'plant',bone:+b.dataset.foot}))
-$('undo').onclick=()=>{st.fixes.pop();update()}
+function undoFix(){if(st.fixes.length){pause();redo.push(st.fixes.pop());update()}}
+$('undoFix').onclick=undoFix
+$('undo').onclick=()=>flat.active?flat.undo():undoFix()
+$('redo').onclick=()=>{if(flat.active)flat.redo();else if(redo.length){pause();st.fixes.push(redo.pop());update()}}
 function save(blob,suffix,name=clip.name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=String(name).replace(/[^а-яёa-z0-9_-]/gi,'_').slice(0,56)+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
@@ -203,10 +238,22 @@ function motion(){
 }
 $('motion').onclick=()=>save(new Blob([JSON.stringify(motion())]),'_Motion.json')
 $('qa').onclick=()=>save(new Blob([JSON.stringify(review(motion().frames,st,clip.fps,clip.rejected,clip.recovery),null,2)]),'_QA.json')
-$('save').onclick=()=>save(new Blob([JSON.stringify({...clip,state:st,character:characters.project()})]),'.take.json')
+function snapshot(){return {...clip,state:st,character:characters.project(),projection2d:flat.project()}}
+$('save').onclick=()=>save(new Blob([JSON.stringify(snapshot())]),'.take.json')
+$('previous').onclick=()=>{
+ if(!previous||busy)return
+ const current=snapshot(),c=previous
+ loaded=!video.hidden&&c.name===sourceName&&Math.abs(video.duration-c.frames.length/c.fps)<=2/c.fps
+ video.controls=!loaded
+ init(c,c.state)
+ characters.restore(c.character,fullSupport(c))
+ previous=current
+ $('previous').textContent='Вернуть дубль · '+current.name
+ status('Дубль восстановлен. Текущий вариант доступен в меню проекта.')
+}
 $('load').onclick=()=>$('proj').click()
 function detachVideo(){
- loaded=false;video.hidden=true;$('split').hidden=true;splitVideo(false)
+ loaded=false;video.hidden=true;video.controls=false;strip.connect(null);ui.layout()
  if(video.src){video.onerror=video.onloadeddata=null;URL.revokeObjectURL(video.src);video.removeAttribute('src');video.load()}
  $('track').disabled=true
 }
@@ -237,28 +284,34 @@ $('proj').onchange=async e=>{
 $('choose').onclick=()=>$('videoFile').click()
 $('videoFile').onchange=e=>{
  const file=e.target.files[0];if(!file)return
- pause();loaded=false;$('track').disabled=true
+ pause();loaded=false;$('track').disabled=true;strip.connect(null);video.hidden=true
  if(video.src)URL.revokeObjectURL(video.src)
  video.onloadeddata=()=>{
  const ok=video.duration>0&&video.duration<=60
  $('source').textContent=file.name+' · '+video.videoWidth+' × '+video.videoHeight+' · '+video.duration.toFixed(2)+' с'
- $('track').disabled=!ok;video.hidden=false;$('split').hidden=false;splitVideo(false)
+ $('track').disabled=!ok;video.hidden=false;video.controls=true;ui.layout()
+ $('sourceLabel').textContent=file.name
+ $('videoMeta').textContent=video.videoWidth+' × '+video.videoHeight+' · '+video.duration.toFixed(2)+' с'
+ if(ok)strip.connect(video.src)
+ strip.position(true)
  if(ok && clip.source==='video' && clip.name===sourceName && Math.abs(video.duration-clip.frames.length/clip.fps)<=2/clip.fps){
- loaded=true;syncVideo();status('Исходное видео синхронизировано с проектом.');return
+ loaded=true;video.controls=false;matchCamera();frame(cursor);syncVideo();status('Исходное видео синхронизировано с проектом.');return
  }
- status(ok?'Пока показан предыдущий клип. Нажмите «Извлечь движение» для нового видео.':'Нужен фрагмент до 60 секунд',!ok)
+ status(ok?'Пока показан предыдущий клип. Нажмите «Распознать в 3D» для нового видео.':'Нужен фрагмент до 60 секунд',!ok)
  }
- video.onerror=()=>status('Видео не читается браузером. Используйте MP4/H.264 или WebM.',true)
+ video.onerror=()=>{detachVideo();strip.position(true);status('Видео не читается браузером. Используйте MP4/H.264 или WebM.',true)}
  sourceName=file.name.replace(/\.[^.]*$/,'');video.src=URL.createObjectURL(file);e.target.value=''
 }
 $('track').onclick=async()=>{
  if(busy){abort=true;trackController?.abort();return}
  trackController=new AbortController()
  let auto=false
- busy=true;pause();loaded=false;abort=false
+ const wasLoaded=loaded
+ busy=true;pause();video.controls=false;loaded=false;abort=false
+ $('track').setAttribute('aria-label','Остановить распознавание')
  const controls=['load','choose','bake','fps','importT3','useFlow','useRecovery','engine','aiRun','aiOptions']
  for(const k of controls)$(k).disabled=true
- $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
+ $('track').querySelector('span').textContent='Остановить';$('progress').hidden=false;strip.position();$('progress').value=0
  try{
  status('Запуск локальной модели…')
  const {extract}=await import('./capture.mjs')
@@ -268,7 +321,11 @@ $('track').onclick=async()=>{
  $('progress').value=i/n;status(phase+' · '+i+' / '+n)
  },$('useFlow').checked,$('useRecovery').checked,$('engine').value,trackController.signal)
  if(abort)throw Error('Обработка остановлена')
- loaded=true;init(c)
+ const before=snapshot()
+ loaded=true;init(c);video.controls=false
+ previous=before
+ $('previous').hidden=false
+ $('previous').textContent='Вернуть дубль · '+before.name
  $('engineInfo').textContent=(c.engine.id==='rtmw3d-x'?'RTMW3D-X':'MediaPipe Full')+' · '+c.engine.backend+' · '+c.frames.length+' кадров'
  auto=$('aiAuto').checked&&$('aiMode').value!=='gpt'
  characters.capture(fullSupport(c))
@@ -278,10 +335,11 @@ $('track').onclick=async()=>{
  for(const {a,b} of c.flow?.spans??[])for(let k=a+1;k<b;k++)adjusted.add(k)
  const result=(adjusted.size?' Кадров с поправками суставов — '+adjusted.size+'.':'')+
    (recovered.size?' Восстановлено поз — '+recovered.size+'. Они отмечены фиолетовым.':'')
- status('Движение извлечено.'+result+(weak>c.frames.length/2?' На большей части записи тело видно плохо. Сравните позы с видео.':' Проверьте результат в режиме «Видео рядом с 3D».'),weak>c.frames.length/2)
- }catch(e){status(abort?'Обработка остановлена':e.message,true)}finally{
+ status('Движение извлечено.'+result+(weak>c.frames.length/2?' На большей части записи тело видно плохо. Сравните позы с видео.':' Проверьте результат рядом с видео.'),weak>c.frames.length/2)
+ }catch(e){loaded=wasLoaded;video.controls=!loaded;status(abort?'Обработка остановлена':e.message,true)}finally{
  busy=false;for(const k of controls)$(k).disabled=false
- $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)
+ $('track').querySelector('span').textContent='Распознать в 3D';$('progress').hidden=true;frame(cursor)
+ $('track').setAttribute('aria-label','Распознать движение в 3D')
  trackController=null
  }
  if(auto)await runAssistant()
@@ -305,7 +363,9 @@ $('sheet').onclick=()=>{
  frame(cursor);status(n+' кадров при '+fps+' fps, 256 × 256. Чтение по строкам слева направо.')
 }
 document.onkeydown=e=>{
- if($('mapDialog').open||['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return
+ if($('mapDialog').open||e.defaultPrevented||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return
+ if(e.code==='Space'&&e.target.tagName==='BUTTON')return
+ if(e.ctrlKey&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click();return}
  if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.key==='ArrowLeft')$('back').click();if(e.key==='ArrowRight')$('next').click()
 }

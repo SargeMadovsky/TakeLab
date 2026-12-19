@@ -13,13 +13,13 @@ export function characterUI(stage,{status,save,pause,motion}) {
   function show(value) {
     mode.value=value
     stage.setMode(value)
-    $('note').textContent=value==='compare'?'МАНЕКЕН   /   ПЕРСОНАЖ':mode.selectedOptions[0].text.toUpperCase()
+    $('note').textContent=!model||value==='character'&&solver?'':value==='character'?'Нет привязки':mode.selectedOptions[0].text
   }
   mode.onchange=()=>show(mode.value)
   $('projection').onchange=e=>stage.projection(e.target.value)
   $('grid').onchange=e=>stage.grid(e.target.checked)
   $('background').oninput=e=>$('stage').style.background=e.target.value
-  $('fit').onclick=stage.fit
+  $('fit').onclick=()=>stage.fit(true)
   for(const id of ['surface','alignLimbs'])$(id).onchange=()=>{pause();refresh()}
   $('mapping').onclick=()=>{pause();dialog.showModal()}
   $('closeMap').onclick=()=>dialog.close()
@@ -86,7 +86,8 @@ export function characterUI(stage,{status,save,pause,motion}) {
     }
     $('stats').textContent=model?'Костей '+model.joints.length+'  ·  Мешей '+model.meshes+'  ·  С привязкой '+model.skinned:
       pending?'Выберите GLB из проекта. Профиль проверится при загрузке.':'GLB со встроенными текстурами и скелетом в T-позе.'
-    $('modelName').textContent=model?.name??pending?.name??'Стандартный манекен'
+    $('modelName').textContent=model?.name??pending?.name??'Выбрать GLB'
+    $('mapping').querySelector('span').textContent='Кости'+(model?.skinned?'  '+inspectMap(model.joints,map).states.filter(s=>s==='ok').length+'/22':'')
     $('diagnosis').textContent=message
     $('diagnosis').className='msg '+(!solver?'error':solver.tPose?'good':'warn')
     $('retarget').hidden=!model
@@ -126,9 +127,21 @@ export function characterUI(stage,{status,save,pause,motion}) {
     buildRows()
     refresh(model?'character':'dummy')
     if (old && old!==model) old.dispose()
-    status(message)
+    if(!next?.builtin||stored)status(message)
   }
   $('unload').onclick=()=>{loadId++;install(null)}
+  async function builtin(stored){
+    const id=++loadId
+    try{
+      const response=await fetch('Ren.glb')
+      if(!response.ok)throw Error('Демонстрационная модель не найдена')
+      const next=await loadCharacter(await response.arrayBuffer(),'Ren.glb')
+      if(id!==loadId)return next.dispose()
+      next.builtin=true
+      install(next,stored)
+    }catch(error){if(id===loadId)status(error.message,true)}
+  }
+  $('builtin').onclick=()=>builtin()
   $('chooseModel').onclick=()=>$('modelFile').click()
   $('modelFile').onchange=async e=>{
     const file=e.target.files[0]
@@ -167,8 +180,9 @@ export function characterUI(stage,{status,save,pause,motion}) {
   $('exportRig').onclick=()=>bake(false)
   $('exportModel').onclick=()=>bake(true)
   return {
+    builtin,
     project() {
-      return model?{version:1,name:model.name,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,profile:model.skinned?profile(model,map):undefined}:pending
+      return model?{version:1,name:model.name,builtin:model.builtin,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,profile:model.skinned?profile(model,map):undefined}:pending
     },
     capture(contact) {
       if(contact||autoContact){
@@ -187,6 +201,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
         return
       }
       autoContact=contact
+      if(pending.builtin===true&&!model?.builtin)return builtin(pending)
       if (model && (model.signature===pending.profile?.signature || (!pending.profile&&model.name===pending.name))) {
         install(model,pending)
       } else {

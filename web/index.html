@@ -2,66 +2,202 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TakeLab 0.3.5 · Студия движения</title>
+<title>TakeLab 0.3.6 · Студия движения</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<body>
 <header>
- <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4"><path d="m4 6 24 0 -5 6H10L4 6Zm12 6v16M7 17l9 11 9-11"/></svg>TakeLab</div>
- <span class="b">СТУДИЯ ДВИЖЕНИЯ &nbsp; / &nbsp; 0.3.5</span>
- <span class="push" id="local">● &nbsp; Локально</span>
- <button id="load">Открыть проект</button><input id="proj" type="file" accept=".json" hidden>
- <button id="save">Сохранить</button>
- <button id="bake" title="Канонический скелет TakeLab без модели">TakeLab · FBX + Blender</button>
- <button id="exportModel" class="prime" disabled>↓ &nbsp; GLB · Модель и движение</button>
+ <div class="brand"><svg width="34" height="28" viewBox="-4 0 34 28" fill="currentColor"><path d="M0 1H28L24 8H14L4 26H-3L7 8H-4ZM18 11H25L20 20H29L25 26H10Z"/></svg>TakeLab</div>
+ <div class="project"><button id="load" title="Открыть проект" aria-label="Открыть проект" ><i data-icon="FolderOpen"></i></button>
+   <button id="openTake" title="Файлы проекта и предыдущий дубль" data-open="projectMenu"><b id="title">Jab_01</b><em>/</em><span id="kind">Демо</span><i data-icon="ChevronDown"></i></button>
+   <input id="proj" type="file" accept=".json" hidden></div>
+ <div class="history"><button id="undo" title="Отменить правку" aria-label="Отменить правку" ><i data-icon="Undo2"></i></button>
+   <button id="redo" title="Повторить правку" aria-label="Повторить правку" disabled><i data-icon="Redo2"></i></button></div>
+ <div class="switch"><button id="three" title="Движение 3D" aria-label="Движение 3D" aria-pressed="true"><i data-icon="Box"></i><span>Движение 3D</span></button><i data-icon="ArrowRight"></i><button id="two" title="Создать или открыть 2D" aria-label="Создать или открыть 2D" aria-pressed="false"><i data-icon="Layers2"></i><span>Создать 2D</span></button></div>
+ <div class="right"><button id="layouts" title="Расположение окон" aria-label="Расположение окон" data-open="layoutMenu"><i data-icon="Columns3"></i></button>
+   <button id="save" title="Сохранить проект" aria-label="Сохранить проект" ><i data-icon="Save"></i><span>Сохранить</span></button>
+   <button id="exports" title="Экспорт" aria-label="Экспорт" class="prime" data-open="exportMenu"><i data-icon="Download"></i><span>Экспорт</span><i data-icon="ChevronDown"></i></button></div>
 </header>
 <main>
-<section id="viewer">
- <div class="bar toolbar">
-  <b id="title">Jab_01</b><small id="kind">ДЕМО</small><span class="push"></span>
-  <select id="mode" aria-label="Режим просмотра">
+<div id="workspace">
+ <section id="sourcePane" data-pane="0">
+  <div class="cap"><i data-icon="Video"></i><h2>Видео</h2><button class="file" id="sourceLabel" title="Выбрать видео">Загрузить видео</button>
+    <button id="choose" title="Загрузить видео" aria-label="Загрузить видео" ><i data-icon="FolderOpen"></i></button>
+   <button title="Развернуть или вернуть окно" aria-label="Развернуть или вернуть окно" data-expand="0"><i data-icon="Maximize"></i></button></div>
+  <input id="videoFile" type="file" accept="video/*" hidden>
+  <div class="view" id="monitor"><canvas id="demoPhoto" aria-label="Иллюстрации демонстрационного дубля"></canvas>
+   <video id="video" muted playsinline hidden></video><canvas id="overlayVideo" hidden></canvas>
+   <span class="badge" id="videoMeta"></span>
+   <button id="emptyVideo" hidden><i data-icon="FolderOpen"></i>Загрузить видео</button>
+   <div id="pending" hidden>На сцене предыдущий дубль</div>
+   <progress hidden id="progress" aria-label="Распознавание"></progress>
+  </div>
+  <div class="tools"><button id="track" title="Распознать движение в 3D" aria-label="Распознать движение в 3D" disabled><i data-icon="ScanLine"></i><span>Распознать в 3D</span></button><label><input type="checkbox" id="showVideoRig" disabled>Скелет</label>
+   <span class="push"></span><button title="Настройки окна" aria-label="Настройки окна" data-open="settings0"><i data-icon="SlidersHorizontal"></i></button>
+   <button id="split" title="Выровнять камеры по видео" aria-label="Выровнять камеры по видео" ><i data-icon="Focus"></i></button></div>
+  <article id="settings0" hidden>
+   <div class="row"><h3>Распознавание</h3><button title="Закрыть" aria-label="Закрыть" data-close><i data-icon="X"></i></button></div>
+   <div class="msg" id="source">Загрузите ролик до 60 секунд. В демо показана раскадровка удара.</div>
+   <label class="engineRow">Движок <select id="engine"><option value="rtm">RTMW3D-X</option><option value="mp">MediaPipe Full</option></select></label>
+  <div class="msg" id="engineInfo"></div>
+   <label>Частота <select id="fps" aria-label="Частота анализа"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
+   <label title="Сверить движение суставов с соседними кадрами при следующем извлечении"><input type="checkbox" id="useFlow" checked>Оптический поток</label>
+  <label title="При следующем извлечении восстановить короткие пропуски между двумя позами. Для кувырка нужен оптический поток."><input type="checkbox" id="useRecovery" checked>Восстанавливать пропуски</label>
+   <button id="importT3" title="Выберите GLB со скелетом humanoid и при желании его _report.json">Импорт движения 2T3 · GLB</button>
+  <input id="t3Files" type="file" accept=".glb,.json" multiple hidden>
+  </article>
+ </section>
+ <div class="handle" data-handle="0"></div>
+ <section id="motionPane" data-pane="1">
+  <div class="cap"><i data-icon="PersonStanding"></i><h2 id="motionTitle">Движение 3D</h2>
+   <select id="dummyMode" aria-label="Вид тестового движения" class="file only3"><option value="dummy">Манекен</option><option value="bones">Скелет</option></select>
+   <button id="editJoint" class="file flat" data-open="jointMenu">Суставы</button>
+   <button title="Настройки окна" aria-label="Настройки окна" data-open="settings1"><i data-icon="SlidersHorizontal"></i></button>
+   <button title="Развернуть или вернуть окно" aria-label="Развернуть или вернуть окно" data-expand="1"><i data-icon="Maximize"></i></button></div>
+  <div class="view scene only3" id="stage"><button class="badge" data-open="camera1"><span id="angle1">Спереди</span><i data-icon="ChevronDown"></i></button><svg class="axis" viewBox="0 0 68 68" aria-hidden="true"><g stroke-width="2"><path d="M28 38V14" stroke="#69dfba"/><path d="M28 38H52" stroke="#f38077"/><path d="M28 38L13 52" stroke="#75b7ff"/></g><circle cx="28" cy="38" r="3" fill="white"/><circle cx="28" cy="14" r="8" fill="#69dfba"/><circle cx="52" cy="38" r="8" fill="#f38077"/><circle cx="13" cy="52" r="8" fill="#75b7ff"/><text x="28" y="17">Y</text><text x="52" y="41">X</text><text x="13" y="55">Z</text></svg><span id="measure"></span></div>
+  <div class="view flat"><canvas id="rig2" tabindex="0" aria-label="Перетаскивайте сустав или выберите его в меню. Для сдвига используйте стрелки."></canvas><button id="angle2d" class="badge" data-open="jointMenu">Вид из камеры</button></div>
+  <div class="tools only3"><label><input type="checkbox" id="contacts" checked>Опоры</label><label><input type="checkbox" id="trails">Следы стоп</label>
+   <span class="push"></span><button id="aiButton" title="ИИ-ассистент" aria-label="ИИ-ассистент" data-open="assistantMenu"><i data-icon="Sparkles"></i></button>
+   <button id="gridMain" title="Сетка манекена" aria-label="Сетка манекена" aria-pressed="true"><i data-icon="Grid3X3"></i></button>
+   <button id="fit" title="В центр" aria-label="В центр" ><i data-icon="Focus"></i></button></div>
+  <div class="tools flat"><label><input id="onion" type="checkbox" checked>Соседние позы</label><button id="key2" title="Добавить ключ" aria-label="Добавить ключ" ><i data-icon="DiamondPlus"></i><span>Добавить ключ</span></button><span class="push"></span><button id="dropKey" title="Удалить ключ" aria-label="Удалить ключ" ><i data-icon="Trash2"></i></button>
+   <button id="edit2" title="Настройки проекции" aria-label="Настройки проекции" ><i data-icon="Settings2"></i></button></div>
+  <article id="settings1" hidden><div class="row"><h3>Обработка и правки</h3><button title="Закрыть" aria-label="Закрыть" data-close><i data-icon="X"></i></button></div>
+   <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
+  <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
+  <label><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
+  <div id="plantInfo" class="msg" hidden></div>
+  <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
+  <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
+  <label id="guideSwitch" hidden><input type="checkbox" id="guided">Ручные опорные позы</label>
+  <label><input type="checkbox" id="raw">Показать движение до правок</label>
+   <h3>Правки в выделении</h3>
+   <select id="bone" aria-label="Кость для правки"></select>
+  <div class="row angles"><label>X°<input type="number" id="rx" value="0"></label><label>Y°<input type="number" id="ry" value="0"></label><label>Z°<input type="number" id="rz" value="0"></label></div>
+  <div class="row"><button id="apply">Повернуть</button>
+   <button id="undoFix">Отменить</button></div>
+  <div class="row"><button data-foot="12">Опора L</button>
+   <button data-foot="20">Опора R</button></div>
+  <div class="msg" id="edits"></div>
+   <button data-open="assistantMenu">ИИ-ассистент</button>
+  </article>
+ </section>
+ <div class="handle" data-handle="1"></div>
+ <section id="characterPane" data-pane="2">
+  <div class="cap"><i data-icon="Box"></i><h2>Персонаж</h2>
+   <button id="modelName" class="file only3" data-open="settings2">Выбрать GLB</button>
+   <button id="name2" class="file flat">Рэн · 2D</button>
+   <input id="modelFile" type="file" accept=".glb" hidden>
+   <button id="chooseModel" title="Загрузить GLB" aria-label="Загрузить GLB" class="only3"><i data-icon="FolderOpen"></i></button>
+   <button id="choose2" title="Загрузить персонажа 2D" aria-label="Загрузить персонажа 2D" class="flat"><i data-icon="FolderOpen"></i></button>
+   <button title="Развернуть или вернуть окно" aria-label="Развернуть или вернуть окно" data-expand="2"><i data-icon="Maximize"></i></button></div>
+  <div id="target" class="view scene only3"><button class="badge" data-open="camera2Menu"><i data-icon="Link2"></i><span id="angle2">Спереди</span><i data-icon="ChevronDown"></i></button><svg class="axis" viewBox="0 0 68 68" aria-hidden="true"><g stroke-width="2"><path d="M28 38V14" stroke="#69dfba"/><path d="M28 38H52" stroke="#f38077"/><path d="M28 38L13 52" stroke="#75b7ff"/></g><circle cx="28" cy="38" r="3" fill="white"/><circle cx="28" cy="14" r="8" fill="#69dfba"/><circle cx="52" cy="38" r="8" fill="#f38077"/><circle cx="13" cy="52" r="8" fill="#75b7ff"/><text x="28" y="17">Y</text><text x="52" y="41">X</text><text x="13" y="55">Z</text></svg><span id="note"></span><button id="emptyModel" hidden><i data-icon="FolderOpen"></i>Загрузить GLB</button></div>
+  <div class="view flat" id="spriteView"><canvas id="sprite2"></canvas><span class="badge">256 × 256</span><select id="scale2" class="badge" aria-label="Масштаб спрайта"><option value="1">Вписать</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option></select></div>
+  <div class="tools only3"><button id="mapping" title="Сопоставить кости" aria-label="Сопоставить кости" disabled><i data-icon="Bone"></i><span>Кости</span></button>
+   <button id="link" aria-pressed="true" title="Связать камеры"><i data-icon="Link2"></i><span>Камеры</span></button>
+   <span class="push"></span><button title="Настройки окна" aria-label="Настройки окна" data-open="settings2"><i data-icon="SlidersHorizontal"></i></button>
+   <button id="gridTarget" title="Сетка персонажа" aria-label="Сетка персонажа" aria-pressed="true"><i data-icon="Grid3X3"></i></button>
+   <button id="fitTarget" title="В центр" aria-label="В центр" ><i data-icon="Focus"></i></button></div>
+  <div class="tools flat"><label><input type="checkbox" id="bones2">Кости</label><label><input type="checkbox" id="pivot" checked>Точка опоры</label><label><input type="checkbox" id="bounds" checked>Границы</label></div>
+  <article id="settings2" hidden><div class="row"><h3>Перенос на персонажа</h3><button title="Закрыть" aria-label="Закрыть" data-close><i data-icon="X"></i></button></div>
+   <select id="mode" aria-label="Режим просмотра">
    <option value="dummy">Манекен</option><option value="character" disabled>Персонаж</option>
    <option value="bones">Только скелет</option><option value="overlay" disabled>Персонаж + скелет</option>
    <option value="rest" disabled>Исходная поза</option><option value="compare" disabled>Сравнение</option>
   </select>
-  <select id="projection" aria-label="Проекция"><option value="orthographic">Орто</option><option value="perspective">Перспектива</option></select>
-  <button data-view="0">Спереди</button><button data-view="180">Сзади</button>
-  <button data-view="90">Слева</button><button data-view="-90">Справа</button>
-  <button data-view="top">Сверху</button><button data-view="45" title="Три четверти">¾</button>
-  <button id="fit">В центр</button><button id="home" title="Исходный ракурс">Сброс</button>
- </div>
- <div id="workspace">
-  <div id="stage">
-   <div id="note">МАНЕКЕН</div><div id="measure"></div>
-   <div id="info">Перетаскивание — поворот &nbsp; · &nbsp; Колесо — масштаб &nbsp; · &nbsp; Shift — сдвиг</div>
-   <div class="sceneTools"><label title="Смещать камеру вместе с движением по горизонтали"><input id="follow" type="checkbox">Следить</label><label><input id="grid" type="checkbox" checked>Сетка</label>
-    <label>Фон<input id="background" type="color" value="#202939"></label></div>
+   <div class="msg" id="stats"></div>
+   <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div>
+   <label><input type="checkbox" id="alignLimbs" checked>Уточнять оси конечностей</label>
+   <label><input type="checkbox" id="surface">Контакт с полом по мешу</label>
+   <div class="msg" id="contactHint" hidden>Нижняя точка модели удерживается на полу. Для движений с прыжками отключите эту настройку.</div>
   </div>
- </div>
- <div class="timeline">
-  <div class="bar">
-   <button id="back" aria-label="Предыдущий кадр">‹</button><button id="play" class="prime" aria-label="Пуск или пауза">▶︎</button><button id="next" aria-label="Следующий кадр">›</button>
-   <strong id="time"></strong><select id="speed" aria-label="Скорость"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option></select>
-   <span class="push"></span><button id="in">[ Начало</button><button id="out">Конец ]</button><button id="all">Весь клип</button>
+   <div class="row"><button id="builtin">Рэн · демо</button>
+   <button id="unload" disabled>Выгрузить</button></div>
+  </article>
+  <div id="conversion" hidden>
+   <div class="cap"><i data-icon="Layers2"></i><h2>Проекция в 2D</h2><button id="cancel2" title="Закрыть" aria-label="Закрыть" ><i data-icon="X"></i></button></div>
+   <div class="view"><canvas id="preview2"></canvas><span class="badge">Предпросмотр</span></div>
+   <article>
+    <div class="row"><label>Персонаж 2D<select id="avatar"><option value="ren">Рэн · 2D</option><option value="custom" disabled>Свой персонаж</option></select></label><button id="load2">Загрузить 2D</button>
+   <input type="file" id="parts" accept=".png,image/png" hidden></div>
+    <div class="msg" id="partsInfo">Прозрачный PNG в Т-позе. <a href="template.png" download>Шаблон</a></div>
+    <div class="row"><label>Ракурс<select id="camera2"><option value="0">Как на видео</option><option value="90">Слева</option><option value="-90">Справа</option><option value="180">Сзади</option><option value="45">Три четверти</option></select></label>
+     <label>Частота<select id="fps2"><option value="8" >8 к/с</option><option value="10" selected>10 к/с</option><option value="12" >12 к/с</option><option value="15" >15 к/с</option><option value="24" >24 к/с</option><option value="30" >30 к/с</option><option value="60" >60 к/с</option></select></label></div>
+    <label><input id="lock2" type="checkbox" checked>Фиксировать опорные стопы</label>
+    <label><input id="center2" type="checkbox">Следить по горизонтали</label>
+    <div class="msg">Правки 2D сохраняются отдельно от движения 3D.</div>
+    <div class="row"><button id="back2">Отмена</button>
+   <button class="prime" id="create2">Создать проекцию 2D</button></div>
+   </article>
   </div>
-  <div id="strip"><canvas id="wave"></canvas><input id="scrub" type="range" min="0" value="0" aria-label="Кадр"></div>
-  <div class="ruler"><span id="range"></span><span id="quality"></span></div>
+ </section>
+</div>
+<section class="timeline">
+ <div class="transport"><div class="counter">Кадр <strong id="time"></strong></div>
+  <div class="player"><button id="loop" title="Зациклить" aria-label="Зациклить" aria-pressed="true"><i data-icon="Repeat2"></i></button>
+   <button id="first" title="Начало выделения" aria-label="Начало выделения" ><i data-icon="SkipBack"></i></button>
+   <button id="back" title="Предыдущий кадр" aria-label="Предыдущий кадр" ><i data-icon="StepBack"></i></button>
+   <button id="play" title="Пуск или пауза" aria-label="Пуск или пауза" class="prime"><i data-icon="Play"></i></button>
+   <button id="next" title="Следующий кадр" aria-label="Следующий кадр" ><i data-icon="StepForward"></i></button>
+   <button id="last" title="Конец выделения" aria-label="Конец выделения" ><i data-icon="SkipForward"></i></button><select id="speed" aria-label="Скорость"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option></select>
+   </div>
+  <div class="transportEnd"><button id="selection" title="Границы выделения" aria-label="Границы выделения" data-open="trim"><i data-icon="Scissors"></i><span>Обрезка</span></button>
+   <button id="less" title="Отдалить шкалу" aria-label="Отдалить шкалу" ><i data-icon="Minus"></i></button>
+   <input id="magnification" type="range" min="1" max="8" step="0.5" value="1" aria-label="Масштаб шкалы"><button id="more" title="Приблизить шкалу" aria-label="Приблизить шкалу" ><i data-icon="Plus"></i></button>
+   <button id="bigTimeline" title="Увеличить шкалу" aria-label="Увеличить шкалу" ><i data-icon="Maximize2"></i></button></div>
  </div>
+ <div class="tracks">
+  <div class="legend"><button id="rulerMode">Шкала <span>Кадры</span></button><span><i data-icon="Film"></i><b id="rowName">Видео</b></span><span class="only3"><i data-icon="Footprints"></i>Левая стопа</span><span class="only3"><i data-icon="Footprints"></i>Правая стопа</span><span class="flat"><i data-icon="Diamond"></i>Ключи 2D</span></div>
+  <div id="strip"><canvas id="wave"></canvas><div id="needle"></div><input id="scrub" type="range" min="0" value="0" aria-label="Кадр"></div>
+ </div>
+ <div class="ruler"><span id="range"></span><span id="quality"></span></div>
 </section>
-<aside>
- <details open><summary>01 &nbsp; Исходник</summary><article>
-  <input id="videoFile" type="file" accept="video/*" hidden><button id="choose">＋ &nbsp; Загрузить видео</button>
-  <div id="monitor" hidden><video id="video" muted playsinline hidden></video></div>
-  <div class="msg" id="source">Демо создано программно. Снимите одного человека в полный рост.</div>
-  <label class="engineRow">Движок <select id="engine"><option value="rtm">RTMW3D-X</option><option value="mp">MediaPipe Full</option></select></label>
-  <div class="msg" id="engineInfo"></div>
-  <div class="row"><select id="fps" aria-label="Частота анализа"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select><button id="track" disabled>Извлечь движение</button></div>
-  <label title="Сверить движение суставов с соседними кадрами при следующем извлечении"><input type="checkbox" id="useFlow" checked>Оптический поток</label>
-  <label title="При следующем извлечении восстановить короткие пропуски между двумя позами. Для кувырка нужен оптический поток."><input type="checkbox" id="useRecovery" checked>Восстанавливать пропуски</label>
-  <button id="split" hidden>Видео рядом с 3D</button><progress hidden id="progress"></progress>
-  <button id="importT3" title="Выберите GLB со скелетом humanoid и при желании его _report.json">Импорт движения 2T3 · GLB</button>
-  <input id="t3Files" type="file" accept=".glb,.json" multiple hidden>
- </article></details>
- <details id="assistantPanel"><summary>ИИ-ассистент <span id="aiBadge">Проверка движения</span></summary><article>
+</main>
+<div id="status" role="status">Готово</div>
+<div class="pop" id="projectMenu" hidden><button id="openFile">Открыть проект</button>
+   <button id="previous" hidden>Вернуть дубль</button>
+   <button id="demo">Открыть демо</button>
+   <button id="openT3">Импорт движения 2T3</button>
+   <button data-open="assistantMenu">ИИ-ассистент</button><span id="local">● Локально</span></div>
+<div class="pop" id="layoutMenu" hidden><h3>Окна</h3><button data-layout="auto">По пропорциям видео</button>
+   <button data-layout="equal">Равные окна</button>
+   <button data-layout="wide">Широкое видео</button>
+   <button id="allOptions">Показать настройки</button></div>
+<div class="pop" id="exportMenu" hidden><h3>Экспорт</h3><button id="bake" title="Канонический скелет TakeLab без модели">TakeLab · FBX + Blender</button>
+ <button id="exportModel" class="prime" disabled>↓ &nbsp; GLB · Модель и движение</button>
+ <div class="msg">Скелет TakeLab · без модели</div>
+  <div class="row"><button id="motion">Motion.json</button>
+   <button id="qa">QA.json</button></div>
+  <button id="exportRig" disabled>GLB · скелет персонажа с движением</button>
+  <div class="msg">Для GLB нужен персонаж с сопоставленными костями.</div>
+  <div class="row"><select id="rate" aria-label="Частота спрайтов"><option>8</option><option selected>12</option><option>15</option><option>24</option></select> fps<button id="sheet">PNG-лист 3D</button></div>
+  <div class="msg">Текущий вид 3D · 256 × 256 · до 128 кадров. Для 2D сначала создайте проекцию.</div>
+ <button id="atlas" disabled>2D · Лист PNG</button>
+   <button id="atlasInfo" disabled>2D · Атлас JSON</button></div>
+<div class="pop" id="trim" hidden><h3>Выделение</h3><button id="in">[ Начало</button>
+   <button id="out">Конец ]</button>
+   <button id="all">Весь клип</button>
+   <label class="only3"><input type="checkbox" id="graph">График движения</label>
+  </div>
+<div class="pop" id="camera1" hidden><button data-view="0">Спереди</button>
+   <button data-view="180">Сзади</button>
+  <button data-view="90">Слева</button>
+   <button data-view="-90">Справа</button>
+  <button data-view="top">Сверху</button>
+   <button data-view="45" title="Три четверти">¾</button>
+  <select id="projection" aria-label="Проекция"><option value="orthographic">Орто</option><option value="perspective">Перспектива</option></select>
+  <button id="home" title="Исходный ракурс">Сброс</button>
+ <label title="Смещать камеру вместе с движением по горизонтали"><input id="follow" type="checkbox">Следить</label><label><input id="grid" type="checkbox" checked>Сетка</label>
+    <label>Фон<input id="background" type="color" value="#292b30"></label><span class="msg">Мышь поворачивает, колесо приближает, Shift сдвигает.</span></div>
+<div class="pop" id="camera2Menu" hidden><button data-target="0">Спереди</button>
+   <button data-target="180">Сзади</button>
+  <button data-target="90">Слева</button>
+   <button data-target="-90">Справа</button>
+  <button data-target="top">Сверху</button>
+   <button data-target="45" title="Три четверти">¾</button>
+  <select id="projectionTarget" aria-label="Проекция персонажа"><option value="orthographic">Орто</option><option value="perspective">Перспектива</option></select><button id="homeTarget">Сброс</button></div>
+<div class="pop" id="jointMenu" hidden><label>Сустав<select id="joint2"></select></label><div class="msg">Выберите сустав и перетащите его или нажмите стрелки на скелете.</div><button id="config2">Настроить проекцию</button></div>
+<div class="pop" id="assistantMenu" hidden><details open id="assistantPanel"><summary>ИИ-ассистент <span id="aiBadge">Проверка движения</span></summary><article>
   <fieldset id="aiOptions">
    <select id="aiMode" aria-label="Модель ассистента">
     <option value="qwen">Qwen3-VL 2B · на этом ПК</option>
@@ -86,51 +222,14 @@
   <div id="aiReport" class="msg" role="status"></div>
   <label id="aiSwitch" hidden><input id="aiApply" type="checkbox">Применять правки ИИ</label>
   <div id="aiList"></div>
- </article></details>
- <details open><summary>02 &nbsp; Персонаж</summary><article>
-  <input id="modelFile" type="file" accept=".glb" hidden>
-  <div class="row"><button id="chooseModel">＋ &nbsp; Загрузить GLB</button><button id="unload" disabled>Выгрузить</button></div>
-  <strong id="modelName">Стандартный манекен</strong><div class="msg" id="stats">GLB со встроенными текстурами и скелетом в T-позе.</div>
-  <button id="mapping" disabled>Скелет · Сопоставить кости</button>
-  <div id="retarget" hidden><small>Ретаргетинг</small><div class="msg" id="diagnosis"></div>
-   <label><input type="checkbox" id="alignLimbs" checked>Уточнять оси конечностей</label>
-   <label><input type="checkbox" id="surface">Контакт с полом по мешу</label>
-   <div class="msg" id="contactHint" hidden>Нижняя точка модели удерживается на полу. Для движений с прыжками отключите эту настройку.</div>
-  </div>
- </article></details>
- <details open><summary>03 &nbsp; Обработка</summary><article>
-  <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
-  <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
-  <label><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
-  <div id="plantInfo" class="msg" hidden></div>
-  <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
-  <label><input type="checkbox" id="stationary">На месте по горизонтали</label>
-  <label id="guideSwitch" hidden><input type="checkbox" id="guided">Ручные опорные позы</label>
-  <label><input type="checkbox" id="raw">Показать движение до правок</label>
- </article></details>
- <details open><summary>04 &nbsp; Правки в выделении</summary><article>
-  <select id="bone" aria-label="Кость для правки"></select>
-  <div class="row angles"><label>X°<input type="number" id="rx" value="0"></label><label>Y°<input type="number" id="ry" value="0"></label><label>Z°<input type="number" id="rz" value="0"></label></div>
-  <div class="row"><button id="apply">Повернуть</button><button id="undo">Отменить</button></div>
-  <div class="row"><button data-foot="12">Опора L</button><button data-foot="20">Опора R</button></div>
-  <div class="msg" id="edits"></div>
- </article></details>
- <details open><summary>05 &nbsp; Диагностика и экспорт</summary><article>
-  <div class="msg">Скелет TakeLab · без модели</div>
-  <div class="row"><button id="motion">Motion.json</button><button id="qa">QA.json</button></div>
-  <button id="exportRig" disabled>GLB · скелет персонажа с движением</button>
-  <div class="msg">Для экспорта вместе с мешем и текстурами нажмите «GLB · Модель и движение» вверху.</div>
-  <div class="row"><select id="rate" aria-label="Частота спрайтов"><option>8</option><option selected>12</option><option>15</option><option>24</option></select> fps<button id="sheet">PNG-лист</button></div>
-  <div class="msg">Текущий вид · 256 × 256 · до 128 кадров на прозрачном фоне.</div>
- </article></details>
-</aside>
-</main>
-<div id="status" role="status">Готово</div>
+ </article></details></div>
 <dialog id="mapDialog" aria-labelledby="mapTitle">
  <div class="row"><h2 id="mapTitle">Сопоставление костей</h2><button id="closeMap">Готово</button></div>
  <div class="actions">
-  <button id="autoMap">Автоматически</button><button id="clearMap">Сбросить</button>
-  <button id="saveMap">Сохранить профиль</button><button id="openMap">Загрузить профиль</button>
+  <button id="autoMap">Автоматически</button>
+   <button id="clearMap">Сбросить</button>
+  <button id="saveMap">Сохранить профиль</button>
+   <button id="openMap">Загрузить профиль</button>
   <input id="profileFile" type="file" accept=".json" hidden>
  </div>
  <p id="mapStatus" role="status"></p>
@@ -138,4 +237,4 @@
  <p class="msg">Для поворота плеч и таза проверьте стороны актёра. Root и Hips назначайте разным костям. Конфликт означает повтор или нарушение иерархии.</p>
 </dialog>
 <script type="module" src="app.mjs"></script>
-</html>
+</body></html>

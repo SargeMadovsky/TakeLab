@@ -18,7 +18,17 @@ out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=False)
 errors = []
 
+def reveal(selector):
+    """Open the visible control's panel using the same buttons as the editor."""
+    if page.is_visible(selector):
+        return
+    panel=page.locator(selector).evaluate("e=>e.closest('.pop, [data-pane]>article')?.id")
+    opener={'camera1':'[data-open=camera1]', 'exportMenu':'#exports', 'trim':'#selection'}.get(panel,'[data-open="'+str(panel)+'"]')
+    page.click(opener)
+    page.wait_for_selector(selector)
+
 def download(button, name):
+    reveal('#'+button)
     with page.expect_download(timeout=90000) as dl:
         page.click('#'+button)
     path=out/name
@@ -59,23 +69,29 @@ with sync_playwright() as p:
     assert '30 fps' in page.inner_text('#range')
     open_take(EX/'Jab_01.take.json')
     assert not page.is_checked('#autoPlant') and not page.is_checked('#adaptive')
+    reveal('#autoPlant')
     page.check('#autoPlant')
     page.check('#adaptive')
     auto=json.loads(download('qa','auto.json').read_text())['autoPlantDriftCm']
     assert len(auto)==2 and all(p['max']<.1 for p in auto),auto
+    reveal('#stationary')
     page.check('#stationary')
     assert page.is_disabled('#autoPlant')
+    reveal('#stationary')
     page.uncheck('#stationary')
+    reveal('#autoPlant')
     page.uncheck('#autoPlant')
     page.uncheck('#adaptive')
     page.click('#next')
     assert '0001' in page.inner_text('#time')
+    page.click('[data-open=settings1]')
     scrub(42)
     model('long')
     assert page.is_enabled('#exportModel')
     page.set_input_files('#modelFile',dict(name='ошибка.glb',mimeType='model/gltf-binary',buffer=b'invalid'))
     page.wait_for_function("document.querySelector('#status').textContent.includes('Ошибка GLB')")
     assert page.inner_text('#modelName')=='long.glb' and page.is_enabled('#exportModel')
+    reveal('#mode')
     page.select_option('#mode','compare')
     shot('comparison')
     page.click('#mapping')
@@ -94,6 +110,7 @@ with sync_playwright() as p:
     page.click('#closeMap')
     project=download('save','long.take.json')
     assert json.loads(project.read_text())['character']['profile']['bones']['LeftToes'] is None
+    reveal('#unload')
     page.click('#unload')
     assert page.input_value('#mode')=='dummy'
     page.set_input_files('#proj',project)
@@ -112,7 +129,9 @@ with sync_playwright() as p:
     assert '22 из 22' in page.inner_text('#diagnosis')
     page.set_viewport_size(dict(width=2560,height=1440))
     scrub(42)
+    reveal('#mode')
     page.select_option('#mode','overlay')
+    reveal('[data-view="0"]')
     page.click('[data-view="0"]')
     shot('front')
     assert page.evaluate('document.body.scrollWidth<=innerWidth && document.body.scrollHeight<=innerHeight')
@@ -120,17 +139,25 @@ with sync_playwright() as p:
     page.wait_for_function("document.body.scrollHeight<=innerHeight && document.querySelector('#scrub').getBoundingClientRect().bottom<=innerHeight")
     page.wait_for_function("document.querySelector('#stage canvas').clientHeight===document.querySelector('#stage').clientHeight")
     for mode,view in [('rest','0'),('bones','180'),('character','-90'),('character','90'),('overlay','top'),('compare','45')]:
+        reveal('#mode')
         page.select_option('#mode',mode)
+        reveal('[data-view="'+view+'"]')
         page.click('[data-view="'+view+'"]')
         page.click('#fit')
         shot(mode+view)
+    reveal('#projection')
     page.select_option('#projection','perspective')
+    reveal('#home')
     page.click('#home')
+    reveal('#follow')
     page.check('#follow')
+    reveal('#follow')
     page.uncheck('#follow')
+    reveal('#grid')
     page.uncheck('#grid')
     page.locator('#background').fill('#342734')
     shot('perspective')
+    reveal('#mode')
     page.select_option('#mode','character')
     glb=download('exportModel','Jab.glb')
     page.set_input_files('#modelFile',glb)
@@ -144,9 +171,12 @@ with sync_playwright() as p:
         assert json.loads(z.read('Motion.json'))['fps']==30
         z.extractall(out)
     scrub(10)
+    reveal('#in')
     page.click('#in')
     scrub(22)
+    reveal('#out')
     page.click('#out')
+    reveal('#stationary')
     page.check('#stationary')
     page.fill('#rx','15')
     page.click('#apply')
@@ -170,14 +200,20 @@ with sync_playwright() as p:
     if args.video:
         page.set_input_files('#videoFile',args.video)
     else:
+        reveal('#grid')
         page.click('#grid')
+        reveal('[data-view="45"]')
         page.click('[data-view="45"]')
         page.evaluate((ROOT/'tests/record.js').read_text())
     page.wait_for_function("!document.querySelector('#track').disabled")
     model('standard')
+    reveal('#mode')
     page.select_option('#mode','rest')
+    reveal('#projection')
     page.select_option('#projection','perspective')
+    reveal('#fps')
     page.select_option('#fps','24')
+    page.select_option('#engine','mp')
     assert page.is_checked('#useFlow')
     assert page.is_checked('#useRecovery')
     page.uncheck('#useFlow')
@@ -189,13 +225,17 @@ with sync_playwright() as p:
     assert page.input_value('#projection')=='orthographic'
     print('Capture',page.inner_text('#range'),page.inner_text('#quality'),flush=True)
     assert page.input_value('#mode')=='character'
+    reveal('#projection')
     page.select_option('#projection','perspective')
+    reveal('[data-view="90"]')
     page.click('[data-view="90"]')
     page.click('#split')
     assert page.input_value('#projection')=='orthographic'
     scrub(3)
+    reveal('#in')
     page.click('#in')
     scrub(15)
+    reveal('#out')
     page.click('#out')
     page.select_option('#speed','.5')
     page.click('#play')
@@ -231,7 +271,9 @@ with sync_playwright() as p:
     open_take(out/'Motion.json')
     assert page.input_value('#smooth')=='0'
     assert page.is_hidden('#video') and page.input_value('#scrub')=='0'
+    reveal('#unload')
     page.click('#unload')
+    reveal('#mode')
     page.select_option('#mode','bones')
     assert page.is_disabled('#exportModel')
     if args.two_t3:
