@@ -78,6 +78,33 @@ export function demo(){
  return {version:1,name:'Jab_01',source:'demo',fps:30,frames}
 }
 function median(values){const a=values.slice().sort((a,b)=>a-b);return a[Math.floor(a.length/2)]}
+// RTMW3D-X may fit a whole body to a sliver of the person at the edge,
+// including on a full-frame fallback with no person box. Require evidence
+// on the torso itself: a clipped hand or foot is not a lost pose.
+export function croppedTorso(sample,aspect){
+ const {image,det,score}=sample
+ const core=[11,12,23,24].map(i=>image[i])
+ const offset=axis=>(core[0][axis]+core[1][axis]-core[2][axis]-core[3][axis])*.5
+ const span=Math.hypot(offset(0)*aspect,offset(1))
+ for(const axis of [0,1]){
+   const size=axis?1:aspect
+   // Limit the band both by image size and projected trunk length.
+   const band=Math.min(.05,.2*span/size)
+   const margin=Math.min(.08,.35*span/size)
+   for(const end of [0,1]){
+     const distance=p=>end?1-p[axis]:p[axis]
+     const near=core.map(distance)
+     if(near.filter(d=>d<0).length>=2)return true
+     if(near.every(d=>d<=band)&&core.some(p=>p[3]<.65))return true
+     // Widen the search only if both the box and the pose are weak.
+     if(!(det<.5&&score<.55))continue
+     const pair=[0,2].some(i=>Math.max(near[i],near[i+1])<=margin)
+     const clipped=[0,7,8,13,14,25,26].some(i=>distance(image[i])<0)
+     if(pair||(Math.min(...near)<=margin&&clipped))return true
+   }
+ }
+ return false
+}
 // Reject short breaks in a low-confidence track before interpolation.
 // Raw landmarks are always retained for inspection and a fresh solve.
 function filterTrack(samples,aspect,fps){
@@ -167,7 +194,13 @@ function repairLimbs(frames,observations,fps){
 }
 
 export function solve(samples,aspect,fps,name,solver=4,evidence,flow,engine){
- const observations=solver>=2?filterTrack(samples,aspect,fps):samples
+ const edges=solver===4&&engine?.id==='rtmw3d-x'&&engine.edgeFilter!==undefined
+ if(edges&&engine.edgeFilter!==1)throw Error('Неподдерживаемая версия фильтра границ RTMW3D-X')
+ // Keep the original array for inspection and deterministic replay.
+ const usable=edges?samples.map(s=>(s&&croppedTorso(s,aspect))?null:s):samples
+ if(edges&&samples.some(Boolean)&&!usable.some(Boolean))
+   throw Error('Тело обрезано у границы кадра. Выберите участок, где человек виден целиком.')
+ const observations=solver>=2?filterTrack(usable,aspect,fps):samples
  const stabilizeLimbs=solver===4&&engine?.id==='rtmw3d-x'&&engine.limbStabilization!==undefined
  if(stabilizeLimbs&&engine.limbStabilization!==1)throw Error('Неподдерживаемая версия стабилизации RTMW3D-X')
  if(stabilizeLimbs&&(!Number.isFinite(fps)||fps<=0))throw Error('Неверная частота кадров')

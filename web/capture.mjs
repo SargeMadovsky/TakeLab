@@ -146,7 +146,7 @@ export async function extract(video,fps,name,progress,useFlow=true,useRecovery=t
    try{second=await retry(video,probe,img,samples,fps,d,progress)}
    finally{probe.close()}
  }
- const source=rtm?{id:'rtmw3d-x',backend:rows.at(-1).backend,adapter:1,limbStabilization:1}:{id:'mediapipe',backend:'WASM'}
+ const source=rtm?{id:'rtmw3d-x',backend:rows.at(-1).backend,adapter:1,limbStabilization:1,edgeFilter:1}:{id:'mediapipe',backend:'WASM'}
  const clip=solve(second||samples,aspect,fps,name,4,
    interval=>silhouette(luma,w,h,fps,interval),undefined,source)
  if(second)clip.firstPass=samples
