@@ -148,6 +148,7 @@ export async function extract(video,fps,name,progress,useFlow=true,useRecovery=t
  }
  const source=rtm?{id:'rtmw3d-x',backend:rows.at(-1).backend,adapter:1,limbStabilization:1,edgeFilter:1}:{id:'mediapipe',backend:'WASM'}
  source.flight=1
+ source.stepFloor=1
  const clip=solve(second||samples,aspect,fps,name,4,
    interval=>silhouette(luma,w,h,fps,interval),undefined,source)
  if(second)clip.firstPass=samples

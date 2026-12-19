@@ -147,6 +147,114 @@ export function stabilize(clip,frames,state,fk){
    tags.set(f,list.filter(x=>x.weight===1).map(x=>x.task.foot))
  }
  if(events.length)settle(clip,frames,state,fk,events,lift)
+ if(clip.samples&&clip.solver===4&&clip.engine?.stepFloor===1)
+   clearSteps(clip,frames,state,fk,lift)
+}
+
+// A moving foot can cross the floor even when the opposite ankle has a
+// good lock. Correct only the offending leg, preserving ankle X/Z.
+function clearSteps(clip,frames,state,fk,lift){
+ const valid=(f,k)=>f.score>=.55&&clip.samples[k]?.image&&!flightPhase(f)&&!inSupport(clip,k)&&
+   !state.fixes.some(c=>k>=c.a&&k<=c.b+(c.type==='plant'?4:0))
+ const usable=frames.map(valid)
+ const stride=Math.max(1,Math.round(.07*clip.fps))
+ const radius=Math.max(stride+1,Math.round(.38*clip.fps))
+ // Only infer clearance for a moving ankle that rises relative to a
+ // stationary one. Estimate the neutral height difference on both sides
+ // of the step; fixed screen heights are unreliable in perspective.
+ function swing(k,side){
+   const ankle=i=>clip.samples[i].image[27+side]
+   const other=i=>clip.samples[i].image[28-side]
+   const height=i=>other(i)[1]-ankle(i)[1]
+   const img=clip.samples[k].image
+   const unit=Math.hypot((img[11][0]-img[23][0])*clip.aspect,img[11][1]-img[23][1])
+   if(unit<.05||Math.min(ankle(k)[3],other(k)[3])<.4)return 0
+   const ends=[]
+   let rise=Infinity
+   for(const dir of [-1,1]){
+     let neutral=height(k)
+     for(let d=1;d<=radius;d++){
+       const i=k+dir*d
+       if(!usable[i]||Math.min(ankle(i)[3],other(i)[3])<.4)break
+       if(d===stride)ends.push(i)
+       neutral=Math.min(neutral,height(i))
+     }
+     rise=Math.min(rise,(height(k)-neutral)/unit)
+   }
+   if(ends.length!==2)return 0
+   const travel=fn=>Math.abs(fn(ends[0])[0]-fn(ends[1])[0])*clip.aspect/unit
+   const moving=Math.max(0,Math.min(1,(travel(ankle)-travel(other)-.06)/.2))
+   return .025*moving*Math.min(1,Math.max(0,(rise-.04)/.14))
+ }
+ // During a brief break in support, the toe may turn while the ankle
+ // stays still. Restore height only within reach and between two locks.
+ function supportDrop(k,foot,y){
+   const side=foot===12?0:1,img=clip.samples[k].image
+   const dist=(a,b)=>Math.hypot((a[0]-b[0])*clip.aspect,a[1]-b[1])
+   const unit=dist(img[11],img[23]),ref=img[27+side]
+   if(ref[3]<.55||!swing(k,1-side))return 0
+   const limit=Math.round(.15*clip.fps)
+   const edges=[],positions=[ref]
+   let gap=0
+   for(const dir of [-1,1]){
+     let i=k
+     do{
+       i+=dir
+       if(!usable[i]||++gap>limit+1)return 0
+       const ankle=clip.samples[i].image[27+side]
+       if(ankle[3]<.55)return 0
+       positions.push(ankle)
+     }while(!supports(frames[i]).includes(foot))
+     const edge=fk(frames[i])
+     edges.push([Math.abs(i-k),Math.min(edge.t[foot].y,edge.t[foot+1].y)-.035-lift,positions.at(-1)])
+   }
+   // Use the endpoints as the reference. A single noisy ankle sample
+   // in the middle should not be mistaken for a sustained step.
+   const [[a,from,start],[b,to,end]]=edges
+   if(dist(start,end)>.07*unit||positions.some(x=>dist(start,x)>.15*unit))return 0
+   const level=Math.max(0,(from*b+to*a)/(a+b))
+   return Math.max(0,y-level)
+ }
+ for(let k=0;k<frames.length;k++){
+   if(!usable[k])continue
+   const f=frames[k],p=fk(f)
+   if(p.h[3].y-p.h[1].y<.2)continue
+   for(const foot of [12,20]){
+     if(supports(f).includes(foot))continue
+     const y=Math.min(p.t[foot].y,p.t[foot+1].y)-.035-lift
+     if(y<-.12||y>.08)continue
+     const drop=y>0&&!supports(f).length?supportDrop(k,foot,y):0
+     const dy=drop?-drop:Math.max(0,swing(k,foot===12?0:1)-y)
+     if(Math.abs(dy)<.0001)continue
+     // A toe pointing down can penetrate even with a raised ankle. Undo
+     // part of that pitch before asking the knee for additional flexion.
+     const toe=delta(p.t[foot+1],p.h[foot]),base=delta(p.t[foot],p.h[foot])
+     const axis=delta(toe,base)
+     const horizontal=Math.hypot(axis.x,axis.z)
+     let rot=p.r[foot],rise=0
+     if(axis.y*dy<0&&horizontal>1e-5){
+       const lever=drop?base.length():Math.hypot(toe.x,toe.z)
+       const angle=Math.sign(dy)*Math.min(.22,Math.atan2(Math.abs(axis.y),horizontal),
+         (drop?1:.65)*Math.abs(dy)/Math.max(.1,lever))
+       const pitch=new Q().setFromAxisAngle(new V(-axis.z,0,axis.x).normalize(),angle)
+       const low=Math.min(base.y,toe.y)
+       rise=Math.min(base.applyQuaternion(pitch).y,toe.applyQuaternion(pitch).y)-low
+       rot=pitch.multiply(rot)
+     }
+     const target=p.h[foot].clone()
+     if(drop){
+       // Let a raised toe settle before extending the support leg.
+       // Leave the last 1.5 cm of reach to avoid snapping the knee.
+       const hip=p.h[foot-2],knee=p.h[foot-1]
+       const reach=hip.distanceTo(knee)+knee.distanceTo(target)-.015
+       const v=delta(hip,target)
+       const room=Math.sqrt(Math.max(0,reach*reach-v.x*v.x-v.z*v.z))-v.y
+       target.y-=Math.max(0,Math.min(drop+rise,room))
+       if(target.y===p.h[foot].y&&rise===0)continue
+     }else target.y+=Math.max(0,dy-rise)
+     bend(f,p,new V(),{foot,target,rot,weight:1})
+   }
+ }
 }
 
 // Resolve penetration one leg at a time, retaining the crouch and the
