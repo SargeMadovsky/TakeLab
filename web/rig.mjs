@@ -1,4 +1,6 @@
 import {Vector3 as V, Quaternion as Q, Matrix4, Euler} from './vendor/three.module.js'
+import {assistedFrames} from './assistant.mjs'
+import {limbObservations,stabilizeRotations} from './rtm-limbs.mjs'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
 import {canPlant,inSupport,stabilize} from './plants.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
@@ -164,8 +166,11 @@ function repairLimbs(frames,observations,fps){
  }
 }
 
-export function solve(samples,aspect,fps,name,solver=4,evidence,flow){
+export function solve(samples,aspect,fps,name,solver=4,evidence,flow,engine){
  const observations=solver>=2?filterTrack(samples,aspect,fps):samples
+ const stabilizeLimbs=solver===4&&engine?.id==='rtmw3d-x'&&engine.limbStabilization!==undefined
+ if(stabilizeLimbs&&engine.limbStabilization!==1)throw Error('Неподдерживаемая версия стабилизации RTMW3D-X')
+ if(stabilizeLimbs&&(!Number.isFinite(fps)||fps<=0))throw Error('Неверная частота кадров')
  const out=[], good=observations.filter(Boolean)
  if(!good.length)throw Error('Человек не найден. Проверьте, что он целиком в кадре.')
  // Scale from image-space torso length. Perspective and camera travel are unknown.
@@ -174,7 +179,7 @@ export function solve(samples,aspect,fps,name,solver=4,evidence,flow){
  const origin=center(good[0],23)
  const scale=.46/Math.max(.055,median(good.map(s=>center(s,11).distanceTo(center(s,23)))))
  const prev={}
- for(const s of observations){
+ for(const s of stabilizeLimbs?limbObservations(observations,fps):observations){
  if(!s){out.push(null);continue}
  const a=s.world.map(([x,y,z])=>v(x,-y,-z)),pel=mix(a[23],a[24]),ch=mix(a[11],a[12]),ears=mix(a[7],a[8])
  const torso=sub(ch,pel),axisY=torso.clone().normalize()
@@ -210,6 +215,7 @@ export function solve(samples,aspect,fps,name,solver=4,evidence,flow){
  out.push({rot:r.map(b=>b.toArray()),root:[delta.x,0,0],hip:[0,delta.y,0],score:s.score})
  }
  if(solver===4)repairLimbs(out,observations,fps)
+ if(stabilizeLimbs)stabilizeRotations(out,fps)
  // Initial support height. The take must begin with both feet on the ground.
  const floor=median(out.filter(Boolean).slice(0,Math.max(1,Math.round(.25*fps))).map(f=>Math.min(...[12,13,20,21].map(i=>fk(f).t[i].y-.035))))
  let last=-1
@@ -221,6 +227,7 @@ export function solve(samples,aspect,fps,name,solver=4,evidence,flow){
  for(let k=last+1;k<out.length;k++)out[k]={...out[last],score:0}
  const rejected=observations.flatMap((s,k)=>!s&&samples[k]?[k]:[])
  const clip={version:1,name,source:'video',fps,frames:out,samples,aspect,solver,rejected}
+ if(engine)clip.engine=engine
  if(solver===3||solver===4){
    const roll=findRoll(samples,aspect,fps,rejected,solver===4)
    if(roll){
@@ -326,7 +333,8 @@ function adaptiveBlend(x,center,other,w,fps,step,image,neighbor){
 }
 export function edit(clip,state){
  const {smooth,stationary,lift,fixes}=state
- const raw=state.poseKeys&&state.guided!==false?guidedFrames(clip.frames,state.poseKeys):clip.frames
+ const source=state.assisted?assistedFrames(clip,clip.assistant):clip.frames
+ const raw=state.poseKeys&&state.guided!==false?guidedFrames(source,state.poseKeys):source
  const keys=state.guided!==false&&state.poseKeys
  const first=keys&&keys[0].k,last=keys&&keys.at(-1).k
  const result=raw.map((f,i)=>{

@@ -94,7 +94,9 @@ function bend(f,p,shift,task){
  if(pole.length()<1e-6)pole=project(Math.abs(e.z)<.9?new V(0,0,1):new V(1,0,0),e)
  task.pole=pole.normalize()
  const x=(u*u-l*l+d*d)/(2*d)
- const thigh=e.clone().multiplyScalar(x).addScaledVector(pole,Math.sqrt(Math.max(0,u*u-x*x)))
+ // At full extension roundoff in u²-x² otherwise creates a fictitious bend.
+ const bendHeight=u+l-d<=1e-12?0:Math.sqrt(Math.max(0,u*u-x*x))
+ const thigh=e.clone().multiplyScalar(x).addScaledVector(pole,bendHeight)
  const turn=arc(upper,thigh.clone())
  const r1=turn.clone().multiply(p.r[i-2])
  const r2=arc(lower.applyQuaternion(turn),e.multiplyScalar(d).sub(thigh)).multiply(turn).multiply(p.r[i-1])

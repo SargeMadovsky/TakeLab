@@ -1,5 +1,7 @@
 import {review} from './qa.mjs'
 import {checkRecovery,recoveredIndices} from './recovery.mjs'
+import {checkAssistant} from './assistant.mjs'
+import {panel,reviewClip} from './assistant-ui.mjs'
 import {canPlant,fullSupport,supports} from './plants.mjs'
 import {importTwoT3} from './two-t3.mjs'
 import {demo,bones,edit} from './rig.mjs'
@@ -7,6 +9,40 @@ import {viewer} from './view.mjs'
 import {characterUI} from './character-ui.mjs'
 const $=s=>document.getElementById(s), video=$('video'), status=(s,err=false)=>{$('status').textContent=s;$('status').classList.toggle('error',err)}
 let recovered=new Set()
+let reviewController,trackController
+const assistant=panel(runAssistant,enabled=>{
+ pause();st.assisted=enabled;$('raw').checked=false;update();assistant.update(clip,st)
+ status(enabled?'Слой ИИ включён.':'Слой ИИ выключен. Другие правки сохранены.')
+},i=>{pause();frame(i)})
+async function runAssistant(){
+ if(reviewController){reviewController.abort();return}
+ if(busy)return
+ const controller=reviewController=new AbortController()
+ const controls=['load','choose','track','bake','importT3','in','out','all','aiApply','save']
+ const restore=controls.map(id=>$(id).disabled)
+ controls.forEach(id=>$(id).disabled=true)
+ busy=true;pause();assistant.setBusy(true)
+ try{
+   const options=assistant.options()
+   $('local').textContent=options.mode==='gpt'?'● OpenAI API':'● Локально'
+   status('ИИ проверяет движение…')
+   $('aiReport').textContent='Анализирую выделение…'
+   const layer=await reviewClip(clip,st,loaded?video:null,options,controller.signal)
+   controller.signal.throwIfAborted()
+   clip.assistant=layer
+   st.assisted=layer.choices.some(p=>p.action!=='keep')
+   $('raw').checked=false
+   update();assistant.update(clip,st)
+   status('ИИ · '+$('aiReport').textContent)
+ }catch(e){
+   const message=controller.signal.aborted?'Проверка остановлена.':e.message
+   assistant.update(clip,st);status(message,true)
+   $('aiReport').textContent=message
+ }finally{
+   controls.forEach((id,i)=>$(id).disabled=restore[i])
+   busy=false;reviewController=null;assistant.setBusy(false);$('local').textContent='● Локально';syncVideo()
+ }
+}
 window.addEventListener('error',e=>status(e.message,true))
 const stage=viewer($('stage'))
 let clip,st,processed,cursor=0,playing=false,stamp=0,start=0,loaded=false,busy=false,sourceName='',abort=false
@@ -98,6 +134,8 @@ function update(){
  draw();frame(cursor)
 }
 function valid(c,s){
+ checkAssistant(c.assistant,c.frames?.length,c.fps)
+ if(s?.assisted!==undefined&&(typeof s.assisted!=='boolean'||s.assisted&&!c.assistant))throw Error('Ошибка состояния ассистента')
  if(c.twoT3?.contacts&&(!Array.isArray(c.twoT3.contacts)||c.twoT3.contacts.length!==2||
    !c.twoT3.contacts.every(row=>Array.isArray(row)&&row.length===c.frames.length&&row.every(x=>x===0||x===1))))
    throw Error('Ошибка опор в проекте 2T3')
@@ -118,8 +156,10 @@ function init(c,s){
  valid(c,s)
  if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  recovered=new Set(recoveredIndices(c.recovery))
+ $('consent').checked=false
  pause();clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
    adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c)}
+ assistant.update(clip,st)
  for(const id of ['adaptive','autoPlant'])$(id).checked=!!st[id]
  $('guideSwitch').hidden=!st.poseKeys
  $('guided').checked=!!st.poseKeys&&st.guided!==false
@@ -212,9 +252,11 @@ $('videoFile').onchange=e=>{
  sourceName=file.name.replace(/\.[^.]*$/,'');video.src=URL.createObjectURL(file);e.target.value=''
 }
 $('track').onclick=async()=>{
- if(busy){abort=true;return}
+ if(busy){abort=true;trackController?.abort();return}
+ trackController=new AbortController()
+ let auto=false
  busy=true;pause();loaded=false;abort=false
- const controls=['load','choose','bake','fps','importT3','useFlow','useRecovery']
+ const controls=['load','choose','bake','fps','importT3','useFlow','useRecovery','engine','aiRun','aiOptions']
  for(const k of controls)$(k).disabled=true
  $('track').textContent='Остановить';$('progress').hidden=false;$('progress').value=0
  try{
@@ -224,8 +266,11 @@ $('track').onclick=async()=>{
  if(abort)throw Error('Обработка остановлена')
  const phase=retry==='recovery'?'Восстановление поз':retry==='flow'?'Оптический поток':retry?'Проверка сторон тела':'Извлечение позы'
  $('progress').value=i/n;status(phase+' · '+i+' / '+n)
- },$('useFlow').checked,$('useRecovery').checked)
+ },$('useFlow').checked,$('useRecovery').checked,$('engine').value,trackController.signal)
+ if(abort)throw Error('Обработка остановлена')
  loaded=true;init(c)
+ $('engineInfo').textContent=(c.engine.id==='rtmw3d-x'?'RTMW3D-X':'MediaPipe Full')+' · '+c.engine.backend+' · '+c.frames.length+' кадров'
+ auto=$('aiAuto').checked&&$('aiMode').value!=='gpt'
  characters.capture(fullSupport(c))
  matchCamera()
  const weak=c.frames.filter(f=>f.score<.65).length
@@ -234,10 +279,12 @@ $('track').onclick=async()=>{
  const result=(adjusted.size?' Кадров с поправками суставов — '+adjusted.size+'.':'')+
    (recovered.size?' Восстановлено поз — '+recovered.size+'. Они отмечены фиолетовым.':'')
  status('Движение извлечено.'+result+(weak>c.frames.length/2?' На большей части записи тело видно плохо. Сравните позы с видео.':' Проверьте результат в режиме «Видео рядом с 3D».'),weak>c.frames.length/2)
- }catch(e){status(e.message,true);console.error(e)}finally{
+ }catch(e){status(abort?'Обработка остановлена':e.message,true)}finally{
  busy=false;for(const k of controls)$(k).disabled=false
  $('track').textContent='Извлечь движение';$('progress').hidden=true;frame(cursor)
+ trackController=null
  }
+ if(auto)await runAssistant()
 }
 $('bake').onclick=async()=>{
  pause();$('bake').disabled=true;$('track').disabled=true;$('load').disabled=true;$('choose').disabled=$('importT3').disabled=true
@@ -258,7 +305,7 @@ $('sheet').onclick=()=>{
  frame(cursor);status(n+' кадров при '+fps+' fps, 256 × 256. Чтение по строкам слева направо.')
 }
 document.onkeydown=e=>{
- if($('mapDialog').open||['INPUT','SELECT','BUTTON'].includes(e.target.tagName))return
+ if($('mapDialog').open||['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return
  if(e.code==='Space'){e.preventDefault();toggle()}
  if(e.key==='ArrowLeft')$('back').click();if(e.key==='ArrowRight')$('next').click()
 }

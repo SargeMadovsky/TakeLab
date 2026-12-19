@@ -3,7 +3,8 @@ import {solve,applyFlow} from './rig.mjs'
 import {estimateFlow} from './flow.mjs'
 import {recover} from './recovery.mjs'
 import {silhouette} from './roll.mjs'
-async function seek(video,t){
+import {pose,convertRTM} from './rtm.mjs'
+export async function seek(video,t){
  if(Math.abs(video.currentTime-t)<.00001&&video.readyState>=2&&!video.seeking)return
  await new Promise((resolve,reject)=>{
  const clean=()=>{clearTimeout(id);video.removeEventListener('seeked',ok)}
@@ -105,11 +106,13 @@ async function retry(video,model,canvas,samples,fps,d,progress){
  return hits>=samples.length*.85?out:null
 }
 
-export async function extract(video,fps,name,progress,useFlow=true,useRecovery=true){
- const vision=await FilesetResolver.forVisionTasks('./vendor/wasm')
+export async function extract(video,fps,name,progress,useFlow=true,useRecovery=true,engine='rtm',signal){
+ const rtm=engine==='rtm'
+ const vision=rtm?null:await FilesetResolver.forVisionTasks('./vendor/wasm')
  const create=runningMode=>PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'./vendor/pose.task',delegate:'CPU'},runningMode,numPoses:1,minPoseDetectionConfidence:.45,minTrackingConfidence:.5,minPosePresenceConfidence:.45})
- const model=await create('VIDEO')
- const samples=[],n=Math.ceil(video.duration*fps-1e-5)
+ const model=rtm?null:await create('VIDEO')
+ const rows=[],n=Math.ceil(video.duration*fps-1e-5)
+ let samples=[]
  const img=document.createElement('canvas')
  const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight))
  img.width=Math.round(video.videoWidth*scale);img.height=Math.round(video.videoHeight*scale)
@@ -127,23 +130,25 @@ export async function extract(video,fps,name,progress,useFlow=true,useRecovery=t
  const rgba=low.getImageData(0,0,w,h).data,plane=new Uint8Array(w*h)
  for(let j=0;j<plane.length;j++)plane[j]=(rgba[4*j]+2*rgba[4*j+1]+rgba[4*j+2])>>2
  luma.push(plane)
- const result=model.detectForVideo(img,Math.round(i*1000/fps))
- samples.push(read(result))
+ if(rtm)rows.push(await pose(img,signal))
+ else samples.push(read(model.detectForVideo(img,Math.round(i*1000/fps))))
  progress(i+1,n)
  if(i%3===0)await new Promise(r=>setTimeout(r,0))
  }
- }finally{model.close()}
+ }finally{model?.close()}
  if(n<2)throw Error('Слишком короткая запись')
  const aspect=video.videoWidth/video.videoHeight
- const d=retryFacing(samples,aspect)
+ if(rtm)samples=convertRTM(rows,aspect,fps)
+ const d=rtm?0:retryFacing(samples,aspect)
  let second=null
  if(d){
    const probe=await create('IMAGE')
    try{second=await retry(video,probe,img,samples,fps,d,progress)}
    finally{probe.close()}
  }
+ const source=rtm?{id:'rtmw3d-x',backend:rows.at(-1).backend,adapter:1,limbStabilization:1}:{id:'mediapipe',backend:'WASM'}
  const clip=solve(second||samples,aspect,fps,name,4,
-   interval=>silhouette(luma,w,h,fps,interval))
+   interval=>silhouette(luma,w,h,fps,interval),undefined,source)
  if(second)clip.firstPass=samples
  let result=clip
  if(useFlow){

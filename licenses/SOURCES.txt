@@ -84,3 +84,18 @@ Git blob 2f7fa10c2abd0032dafdedd8d6e5478a4925cc91
 Графика, модели и зависимости OpenSprite в поставку не входят.
 
 TakeLab 0.3.3. Восстановление поз в web/recovery.mjs использует существующие Three.js и функции web/flow.mjs (см. three.txt и opensprite.txt). Дополнительных моделей и зависимостей нет. Исходные записи, разметка и результаты проверки не входят в поставку.
+
+TakeLab 0.3.4. Стабилизация конечностей в web/rtm-limbs.mjs использует Quaternion и SLERP из уже включённой Three.js (MIT, three.txt). Новых сторонних библиотек, моделей или материалов для этого этапа нет.
+
+TakeLab 0.3.4 · Дополнительная установка по запросу
+Веса моделей, llama.cpp, сторонние пакеты Python и материалы тестов в архив приложения не входят. URL и SHA-256 проверяемых файлов приведены в scripts/setup_models.py. Для каждого проекта действуют его условия, в том числе для весов и исходных данных.
+RTMW3D-X и YOLOX-m HumanArt, MMPose и YOLOX. Исходный код Apache-2.0, см. apache.txt
+https://github.com/open-mmlab/mmpose
+https://huggingface.co/Soykaf/RTMW3D-x
+https://github.com/Megvii-BaseDetection/YOLOX
+Qwen3-VL-2B-Instruct, Apache-2.0, GGUF Q8_0 и mmproj
+https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct
+https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF/tree/ea6a11058182570be6436b9a2e4ee7f7b49f908d
+llama.cpp b13507, MIT
+https://github.com/ggml-org/llama.cpp/blob/b13507/LICENSE
+ONNX Runtime DirectML 1.24.4, NumPy 2.3.3 и OpenCV Python Headless 4.13.0.92 устанавливаются в runtime/pose-env. Лицензионные файлы соответствующих дистрибутивов находятся в Lib/site-packages. OpenAI API — опциональный внешний сервис, не требуется для локальной работы.
