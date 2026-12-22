@@ -82,6 +82,24 @@ with sync_playwright() as p:
     reveal('#autoPlant')
     page.uncheck('#autoPlant')
     page.uncheck('#adaptive')
+    flat=json.loads(download('motion','flat.json').read_text())
+    reveal('#tilt')
+    assert page.is_disabled('#tiltBody')
+    page.fill('#tilt','4.5')
+    assert page.inner_text('#tiltVal')=='4.5°'
+    page.check('#tiltBody')
+    tilted=json.loads(download('save','tilt.take.json').read_text())
+    assert tilted['state']['tilt']==4.5 and tilted['state']['tiltBody'] is True
+    assert tilted['frames']==json.loads((EX/'Jab_01.take.json').read_text(encoding='utf8'))['frames']
+    leaned=json.loads(download('motion','tilt.json').read_text())
+    assert leaned['frames']!=flat['frames']
+    open_take(out/'tilt.take.json')
+    assert page.input_value('#tilt')=='4.5' and page.is_checked('#tiltBody')
+    assert json.loads(download('motion','tilt-again.json').read_text())==leaned
+    open_take(EX/'Jab_01.take.json')
+    assert page.input_value('#tilt')=='0' and not page.is_checked('#tiltBody')
+    assert json.loads(download('motion','flat-again.json').read_text())==flat
+    print('Floor tilt, saved project and reset OK',flush=True)
     page.click('#next')
     assert '0001' in page.inner_text('#time')
     page.click('[data-open=settings1]')

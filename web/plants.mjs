@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Blue Lune AI / David. See licenses/2t3-mocap.txt.
 import {Vector3 as V,Quaternion as Q} from './vendor/three.module.js'
 import {findFlights,tagFlights,flightPhase} from './flight.mjs'
+import {tiltAngle} from './tilt.mjs'
 
 const delta=(a,b)=>a.clone().sub(b)
 const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
@@ -114,7 +115,7 @@ function bend(f,p,shift,task){
 }
 
 export function stabilize(clip,frames,state,fk){
- const events=clip.samples&&clip.solver===4&&clip.engine?.flight===1?findFlights(clip):[]
+ const events=clip.samples&&clip.solver===4&&clip.engine?.flight===1?findFlights(clip,Math.tan(tiltAngle(state))):[]
  const poses=frames.map(fk),lift=state.lift/100
  tagFlights(frames,events,poses,lift)
  const tasks=[12,20].flatMap(i=>segments(clip,frames,poses,i,state.fixes,lift))
@@ -164,7 +165,7 @@ export function stabilize(clip,frames,state,fk){
 function clearSteps(clip,frames,state,fk,lift){
  const valid=(f,k)=>f.score>=.55&&clip.samples[k]?.image&&!flightPhase(f)&&!inSupport(clip,k)&&
    !state.fixes.some(c=>k>=c.a&&k<=c.b+(c.type==='plant'?4:0))
- const usable=frames.map(valid)
+ const usable=frames.map(valid),slope=Math.tan(tiltAngle(state))*clip.aspect
  const stride=Math.max(1,Math.round(.07*clip.fps))
  const radius=Math.max(stride+1,Math.round(.38*clip.fps))
  // Only infer clearance for a moving ankle that rises relative to a
@@ -173,7 +174,7 @@ function clearSteps(clip,frames,state,fk,lift){
  function swing(k,side){
    const ankle=i=>clip.samples[i].image[27+side]
    const other=i=>clip.samples[i].image[28-side]
-   const height=i=>other(i)[1]-ankle(i)[1]
+   const height=i=>other(i)[1]-ankle(i)[1]+(other(i)[0]-ankle(i)[0])*slope
    const img=clip.samples[k].image
    const unit=Math.hypot((img[11][0]-img[23][0])*clip.aspect,img[11][1]-img[23][1])
    if(unit<.05||Math.min(ankle(k)[3],other(k)[3])<.4)return 0

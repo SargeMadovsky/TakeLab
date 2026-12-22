@@ -4,6 +4,7 @@ import {checkRecovery,recoveredIndices} from './recovery.mjs'
 import {checkAssistant} from './assistant.mjs'
 import {panel,reviewClip} from './assistant-ui.mjs'
 import {canPlant,fullSupport,supports} from './plants.mjs'
+import {tiltAngle} from './tilt.mjs'
 import {importTwoT3} from './two-t3.mjs'
 import {demo,bones,edit} from './rig.mjs'
 import {workspace,scenes,icon,pressed} from './studio.mjs'
@@ -139,6 +140,7 @@ function update(){
    }
  }
  $('smVal').textContent=st.smooth+' кадр.';$('hiVal').textContent=st.lift+' см'
+ $('tiltVal').textContent=(st.tilt||0)+'°';$('tiltBody').disabled=!st.tilt
  $('range').textContent=st.a+' — '+st.b+'  ·  '+((st.b-st.a)/clip.fps).toFixed(3)+' с  ·  '+clip.fps+' fps'
  const sel=clip.frames.slice(st.a,st.b+1),lost=sel.filter(f=>!f.score).length,low=sel.filter(f=>f.score&&f.score<.65).length
  const rejected=clip.rejected?.filter(i=>i>=st.a&&i<=st.b).length||0
@@ -171,6 +173,7 @@ function valid(c,s){
  if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||new Set(c.rejected).size!==c.rejected.length||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
  if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  if(s){
+ tiltAngle(s)
  if([s.autoPlant,s.adaptive].some(x=>x!==undefined&&typeof x!=='boolean'))throw Error('Ошибка параметров обработки')
  const interval=x=>Number.isInteger(x.a)&&Number.isInteger(x.b)&&x.a>=0&&x.a<=x.b&&x.b<c.frames.length
  if(!interval(s)||s.a===s.b||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||!Number.isFinite(s.lift)||!Array.isArray(s.fixes)||s.fixes.length>200||!s.fixes.every(x=>interval(x)&&Number.isInteger(x.bone)&&x.bone>=1&&x.bone<22&&(x.type==='plant'||(x.type==='joint'&&v(x.deg,3)))))throw Error('Ошибка параметров правки')
@@ -187,6 +190,7 @@ function init(c,s){
  $('guideSwitch').hidden=!st.poseKeys
  $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
+ $('tilt').value=st.tilt??0;$('tiltBody').checked=!!st.tiltBody
  $('title').textContent=c.name;$('kind').textContent=c.source==='demo'?'Демо':c.twoT3?'2T3':'Дубль'
  $('magnification').value=1;cursor=st.a
  if(video.hidden){
@@ -224,6 +228,7 @@ $('back').onclick=()=>{pause();frame(cursor-1)};$('next').onclick=()=>{pause();f
 $('in').onclick=()=>{pause();st.a=Math.min(cursor,st.b-1);update()};$('out').onclick=()=>{pause();st.b=Math.max(cursor,st.a+1);update()}
 $('all').onclick=()=>{pause();st.a=0;st.b=clip.frames.length-1;update()}
 for(const k of ['smooth','lift','stationary'])$(k).oninput=()=>{st.smooth=+$('smooth').value;st.lift=+$('lift').value;st.stationary=$('stationary').checked;update()}
+$('tilt').oninput=$('tiltBody').onchange=()=>{st.tilt=+$('tilt').value;st.tiltBody=$('tiltBody').checked;$('raw').checked=false;update()}
 $('guided').onchange=()=>{st.guided=$('guided').checked;$('raw').checked=false;update()}
 for(const id of ['adaptive','autoPlant'])$(id).onchange=()=>{st[id]=$(id).checked;$('raw').checked=false;update()}
 $('raw').onchange=()=>{update();if($('raw').checked)status('Просмотр исходной позы. Экспорт всегда включает правки.')}

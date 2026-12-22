@@ -3,6 +3,7 @@ import {assistedFrames} from './assistant.mjs'
 import {limbObservations,stabilizeRotations} from './rtm-limbs.mjs'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
 import {canPlant,inSupport,stabilize} from './plants.mjs'
+import {levelFloor} from './tilt.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -366,7 +367,7 @@ function adaptiveBlend(x,center,other,w,fps,step,image,neighbor){
 }
 export function edit(clip,state){
  const {smooth,stationary,lift,fixes}=state
- const source=state.assisted?assistedFrames(clip,clip.assistant):clip.frames
+ const source=levelFloor(clip,state.assisted?assistedFrames(clip,clip.assistant):clip.frames,state,fk)
  const raw=state.poseKeys&&state.guided!==false?guidedFrames(source,state.poseKeys):source
  const keys=state.guided!==false&&state.poseKeys
  const first=keys&&keys[0].k,last=keys&&keys.at(-1).k

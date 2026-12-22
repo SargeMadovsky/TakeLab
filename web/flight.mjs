@@ -5,19 +5,21 @@ export const flightPhase=frame=>phases.get(frame)
 export const clearance=frame=>phases.get(frame)?.height??0
 const percentile=(values,q)=>values.sort((a,b)=>a-b)[Math.floor(values.length*q)]
 
-function observation(clip,k){
+function observation(clip,k,slope){
  const image=clip.samples[k]?.image
  if(!image||!clip.frames[k].score||clip.analysis&&k>=clip.analysis.a&&k<=clip.analysis.b)return null
+ // Measure heights from the inclined floor line, when one is set.
+ const y=p=>p[1]+p[0]*clip.aspect*slope
  const mid=(i,d)=>(image[i][d]+image[i+1][d])*.5
- const hip=mid(23,1),rise=hip-mid(11,1)
+ const hip=(y(image[23])+y(image[24]))*.5,rise=hip-(y(image[11])+y(image[12]))*.5
  const length=Math.hypot((mid(23,0)-mid(11,0))*clip.aspect,rise)
  if(length<.035||rise<.25*length||Math.min(image[23][3],image[24][3])<.3)return null
  const feet=[]
  for(let side=0;side<2;side++){
    const ankle=image[27+side]
    const tips=[image[29+side],image[31+side]].filter(p=>p[3]>=.3&&p[1]>=0&&p[1]<=1)
-   if(ankle[3]<.3||ankle[1]<=hip||!tips.length)return null
-   feet.push({ankle:ankle[1],sole:Math.max(...tips.map(p=>p[1]))})
+   if(ankle[3]<.3||y(ankle)<=hip||!tips.length)return null
+   feet.push({ankle:y(ankle),sole:Math.max(...tips.map(y))})
  }
  return {hip,length,feet,bottom:Math.max(feet[0].sole,feet[1].sole)}
 }
@@ -31,8 +33,8 @@ function ground(rows){
 
 // Look for an upward excursion of BOTH feet bounded by observed ground
 // on each side. Compare each foot to its own resting line (perspective).
-export function findFlights(clip){
- const fps=clip.fps,rows=clip.samples.map((_,k)=>observation(clip,k)),events=[]
+export function findFlights(clip,slope=0){
+ const fps=clip.fps,rows=clip.samples.map((_,k)=>observation(clip,k,slope)),events=[]
  const radius=Math.ceil(.72*fps),min=Math.max(2,Math.ceil(.12*fps))
  for(let first=0;first<rows.length;){
    if(!rows[first]){first++;continue}
