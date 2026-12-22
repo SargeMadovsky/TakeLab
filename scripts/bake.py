@@ -1,5 +1,5 @@
 """TakeLab bake. Run in Blender 4.3+ via the supplied launcher."""
-import bpy, json, sys, math, os
+import bpy, json, sys, math
 from mathutils import Vector, Quaternion
 from pathlib import Path
 
@@ -51,10 +51,12 @@ for k,f in enumerate(frames):
         if i<2:
             pb.location=basis.inverted() @ vec(f['root' if i==0 else 'hip'])
             pb.keyframe_insert(data_path='location',frame=k,group=b['name'])
-obj.animation_data.action.name=data['name'][:48]
-if hasattr(obj.animation_data.action,'fcurves'):
-    for fc in obj.animation_data.action.fcurves:
-        for pt in fc.keyframe_points:pt.interpolation='LINEAR'
+action=obj.animation_data.action
+action.name=data['name'][:48]
+# Blender 5 removed Action.fcurves. The keys are in the channelbag of the action slot.
+curves=action.fcurves if hasattr(action,'fcurves') else action.layers[0].strips[0].channelbag(obj.animation_data.action_slot).fcurves
+for fc in curves:
+    for pt in fc.keyframe_points:pt.interpolation='LINEAR'
 bpy.ops.object.mode_set(mode='OBJECT')
 scene.frame_set(0)
 bpy.ops.wm.save_as_mainfile(filepath=str(folder/'Take.blend'))

@@ -6,7 +6,7 @@ import {bones,edit,solve} from '../web/rig.mjs'
 import {applyRecovery,checkRecovery} from '../web/recovery.mjs'
 import {checkAssistant} from '../web/assistant.mjs'
 const [src,dir,flag]=process.argv.slice(2)
-if(!dir)throw Error('node scripts/rebuild.mjs clip.take.json NEW_DIRECTORY [--resolve]')
+if(!dir||flag&&flag!=='--resolve')throw Error('node scripts/rebuild.mjs clip.take.json NEW_DIRECTORY [--resolve]')
 let c=JSON.parse(readFileSync(src,'utf8'))
 const s=c.state
 if(c.version!==1||!s||!Number.isInteger(s.a)||!Number.isInteger(s.b)||s.a<0||s.b<=s.a||s.b>=c.frames.length||c.frames.length>3601||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||s.fixes.length>200)throw Error('Invalid .take.json')

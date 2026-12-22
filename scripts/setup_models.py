@@ -36,7 +36,7 @@ def setup_pose():
                            'numpy==2.3.3','opencv-python-headless==4.13.0.92','onnxruntime-directml==1.24.4'])
     asset('rtm.onnx','https://huggingface.co/Soykaf/RTMW3D-x/resolve/main/onnx/rtmw3d-x_8xb64_cocktail14-384x288-b0a0eab7_20240626.onnx',
           '4a289c0e99d47eb595e99679d9d4a2d1def1b4241f9adcbafba44b9ff585ebcd')
-    yolo=asset('yolo.zip','https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip',
+    yolo=None if (R/'det.onnx').exists() else asset('yolo.zip','https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip',
                'a000224fd8ba283202bc62d4a5fcdfe353adb9f468777dbac1ea2ada2093adde')
     asset('det.onnx',None,'3dea6513388889f0fff4b77bf7a26013600321b9eb9ceb0e9a400a82572f5f23',yolo)
 

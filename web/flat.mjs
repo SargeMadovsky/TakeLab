@@ -144,9 +144,10 @@ export function flatStudio({get,save,status,pause,refresh,ui}){
    undo.push(state.keys);if(undo.length>60)undo.shift()
    redo=[]
  }
- function write(frame,joint,x,y){
+ function write(frame,joint,x,y,first=true){
    const next=state.keys.filter(k=>k.frame!==frame||k.joint!==joint)
    if(next.length>=2000)return status('Лимит 2000 ключей',true)
+   if(first)remember()
    const base=cache.poses[frame][joint]
    next.push({joint,frame,x:Math.max(-512,Math.min(512,x-base[0])),y:Math.max(-512,Math.min(512,y-base[1]))})
    state.keys=next
@@ -166,15 +167,14 @@ export function flatStudio({get,save,status,pause,refresh,ui}){
  }
  pad.onpointermove=e=>{
    if(!edit||!pad.hasPointerCapture(e.pointerId))return
-   if(!edit.changed){remember();edit.changed=true}
    const [x,y]=pos(e)
-   write(edit.frame,edit.joint,x+edit.dx,y+edit.dy);show()
+   write(edit.frame,edit.joint,x+edit.dx,y+edit.dy,!edit.changed);edit.changed=true;show()
  }
  pad.onlostpointercapture=()=>{edit=null;refresh()}
  function adjust(x,y){
    pause()
    const k=get().cursor,j=+$('joint2').value,pt=sample(k,state,true)[j]
-   remember();write(k,j,pt[0]+x,pt[1]+y);refresh()
+   write(k,j,pt[0]+x,pt[1]+y);refresh()
  }
  pad.onkeydown=e=>{
    const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key]

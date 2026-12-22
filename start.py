@@ -16,9 +16,15 @@ class Handler(SimpleHTTPRequestHandler):
     def valid(self):
         host='127.0.0.1:'+str(self.server.server_port)
         return self.headers.get('Host')==host and self.headers.get('Origin','http://'+host)=='http://'+host
+    def handle(self):
+        try:super().handle()
+        except ConnectionError:print('Client disconnected',flush=True)
     def do_GET(self):
         if not self.valid():return self.send_error(403)
         super().do_GET()
+    def do_HEAD(self):
+        if not self.valid():return self.send_error(403)
+        super().do_HEAD()
     def end_headers(self):
         self.send_header('X-Frame-Options','DENY')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
@@ -52,6 +58,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header('Content-Length',str(buf.tell()))
                 self.end_headers()
                 self.wfile.write(buf.getvalue())
+        except ConnectionError:raise
         except Exception as exc:
             print(exc,flush=True)
             self.send_error(500)

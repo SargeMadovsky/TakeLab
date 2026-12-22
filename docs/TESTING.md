@@ -24,7 +24,7 @@
 
 ```powershell
 node tests/fixtures.mjs
-node --test tests/motion.test.mjs tests/inversions.test.mjs tests/roll.test.mjs tests/plants.test.mjs tests/flow.test.mjs tests/recovery.test.mjs
+node --test tests/*.test.mjs
 node scripts/rebuild.mjs examples/Jab_01.take.json audit_v1
 ```
 

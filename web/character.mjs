@@ -99,7 +99,7 @@ export async function loadCharacter(buffer,name) {
       }
       scene.updateMatrixWorld(true)
     }
-    return {scene,name,joints,signature,meshes,skinned,bounds,reset,dispose,json,bin}
+    return {scene,name,joints,signature,meshes,skinned,reset,dispose,json,bin}
   } catch (error) {
     dispose()
     throw error

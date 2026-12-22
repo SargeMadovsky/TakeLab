@@ -87,7 +87,7 @@ function frame(i){
  flat.show()
  strip.position()
  const sec=cursor/clip.fps
- $('time').innerHTML='<b>'+String(cursor).padStart(4,'0')+'</b> / '+String(clip.frames.length-1).padStart(3,'0')+'<span>   │  '+String(Math.floor(sec/60)).padStart(2,'0')+':'+(sec%60).toFixed(3).padStart(6,'0')+'</span>'
+ $('time').innerHTML='<b>'+String(cursor).padStart(4,'0')+'</b> / '+String(clip.frames.length-1).padStart(4,'0')+'<span>   │  '+String(Math.floor(sec/60)).padStart(2,'0')+':'+(sec%60).toFixed(3).padStart(6,'0')+'</span>'
  const guided=st.poseKeys&&st.guided!==false&&!$('raw').checked&&cursor>=st.poseKeys[0].k&&cursor<=st.poseKeys.at(-1).k
  $('measure').textContent=guided?'РУЧНАЯ КОРРЕКЦИЯ':recovered.has(cursor)?'ВОССТАНОВЛЕНО':clip.rejected?.includes(cursor)?'ОТБРОШЕНО':clip.source==='demo'?'ИСТОЧНИК · 22 КОСТИ':!f.score?'НЕТ ПОЗЫ':'ВИДИМОСТЬ '+Math.round(f.score*100)+'%'
  if(clip.twoT3&&!clip.twoT3.confidence&&!guided)$('measure').textContent='2T3 · БЕЗ ОЦЕНКИ ВИДИМОСТИ'
@@ -169,6 +169,7 @@ function valid(c,s){
    if(![a,b,mid,on,off].every(i=>Number.isInteger(i)&&i>=0&&i<c.frames.length)||a>on||on>=off||off>b||mid<a||mid>b)throw Error('Ошибка интервала опоры')
  }
  if(c.rejected!==undefined&&(!Array.isArray(c.rejected)||new Set(c.rejected).size!==c.rejected.length||c.rejected.length>c.frames.length||c.rejected.some(i=>!Number.isInteger(i)||!c.frames[i]||c.frames[i].score!==0)))throw Error('Ошибка маски отсчётов')
+ if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  if(s){
  if([s.autoPlant,s.adaptive].some(x=>x!==undefined&&typeof x!=='boolean'))throw Error('Ошибка параметров обработки')
  const interval=x=>Number.isInteger(x.a)&&Number.isInteger(x.b)&&x.a>=0&&x.a<=x.b&&x.b<c.frames.length
@@ -177,7 +178,6 @@ function valid(c,s){
 }
 function init(c,s){
  valid(c,s)
- if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  recovered=new Set(recoveredIndices(c.recovery))
  $('consent').checked=false
  pause();redo=[];clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
@@ -352,14 +352,14 @@ $('track').onclick=async()=>{
  if(auto)await runAssistant()
 }
 $('bake').onclick=async()=>{
- pause();$('bake').disabled=true;$('track').disabled=true;$('load').disabled=true;$('choose').disabled=$('importT3').disabled=true
+ pause();$('bake').disabled=true;$('track').disabled=true;$('load').disabled=true;$('choose').disabled=$('importT3').disabled=$('aiRun').disabled=true
  try{
  status('Blender записывает ключи и экспортирует скелет…')
  const data=motion()
  const r=await fetch('/bake',{method:'POST',headers:{'X-TakeLab':'1','Content-Type':'application/json'},body:JSON.stringify({motion:data,qa:review(data.frames,st,clip.fps,clip.rejected,clip.recovery)})})
  if(!r.ok)throw Error('Blender не завершил экспорт. Проверьте окно запуска. HTTP '+r.status)
  save(await r.blob(),'_3D.zip');status('В архиве — Take.fbx, Take.blend, Motion.json и QA.json')
- }catch(e){status(e.message,true)}finally{$('bake').disabled=false;$('load').disabled=false;$('choose').disabled=$('importT3').disabled=false;$('track').disabled=video.hidden||!video.duration||video.duration>60}
+ }catch(e){status(e.message,true)}finally{$('bake').disabled=false;$('load').disabled=false;$('choose').disabled=$('importT3').disabled=$('aiRun').disabled=false;$('track').disabled=video.hidden||!video.duration||video.duration>60}
 }
 $('sheet').onclick=()=>{
  pause()

@@ -113,12 +113,12 @@ export function workspace(){
      input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change'))
    }
  }
- for(const [from,to] of Object.entries({openFile:'load',openT3:'importT3',sourceLabel:'choose',emptyVideo:'choose',emptyModel:'chooseModel',undoFix:'undo'})){
+ for(const [from,to] of Object.entries({openFile:'load',openT3:'importT3',sourceLabel:'choose',emptyVideo:'choose',emptyModel:'chooseModel'})){
    $(from).onclick=()=>$(to).click()
  }
  $('bigTimeline').onclick=()=>document.body.classList.toggle('largeTimeline')
  $('loop').onclick=()=>$('loop').setAttribute('aria-pressed',String(!pressed('loop')))
- return {layout,expand,settings,close}
+ return {layout,expand,close}
 }
 
 export function scenes(){

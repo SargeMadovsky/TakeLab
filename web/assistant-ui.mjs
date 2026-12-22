@@ -70,8 +70,8 @@ export function panel(onReview,onToggle,onGo){
  $('aiRun').onclick=onReview
  $('aiApply').onchange=()=>onToggle($('aiApply').checked)
  const engineInfo=()=>{
-   $('engineInfo').textContent=$('engine').value==='rtm'?'DirectML · при недоступности GPU используется CPU.':
-     caps.rtm?'MediaPipe Full · в браузере на CPU.':'RTMW3D-X не установлен. Выполните python scripts/setup_models.py'
+   $('engineInfo').textContent=!caps.rtm?'RTMW3D-X не установлен. Выполните python scripts/setup_models.py':
+     $('engine').value==='rtm'?'DirectML · при недоступности GPU используется CPU.':'MediaPipe Full · в браузере на CPU.'
  }
  $('engine').onchange=engineInfo
  post('status','{}').then(data=>{
