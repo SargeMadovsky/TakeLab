@@ -3,6 +3,7 @@
 import {Vector3 as V,Quaternion as Q} from './vendor/three.module.js'
 import {findFlights,tagFlights,flightPhase} from './flight.mjs'
 import {tiltAngle} from './tilt.mjs'
+import {ranges} from './limits.mjs'
 
 const delta=(a,b)=>a.clone().sub(b)
 const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
@@ -86,7 +87,8 @@ function segments(clip,frames,poses,foot,fixes,lift){
 }
 
 // World rotations of the thigh and shin that bring the ankle to the target.
-export function solveLeg(hip,knee,ankle,target,fallback,straight=.012){
+// With a toe, turn the knee to the edge of its rotation range around it.
+export function solveLeg(hip,knee,ankle,target,fallback,straight=.012,toe){
  const upper=delta(knee,hip), lower=delta(ankle,knee)
  const u=upper.length(),l=lower.length(),e=delta(target,hip)
  const d=Math.min(u+l,Math.max(Math.abs(u-l)+1e-6,e.length()))
@@ -96,6 +98,10 @@ export function solveLeg(hip,knee,ankle,target,fallback,straight=.012){
  project(pole,e)
  if(pole.length()<1e-6)pole=project(Math.abs(e.z)<.9?new V(0,0,1):new V(1,0,0),e)
  pole.normalize()
+ if(toe&&project(toe,e).length()>.3){
+   const angle=pole.angleTo(toe),excess=angle-ranges.knee.rotation*Math.PI/180
+   if(excess>0)pole.applyAxisAngle(pole.clone().cross(toe).dot(e)<0?e.clone().negate():e,excess)
+ }
  const x=(u*u-l*l+d*d)/(2*d)
  // At full extension roundoff in u²-x² otherwise creates a fictitious bend.
  const bendHeight=u+l-d<=1e-12?0:Math.sqrt(Math.max(0,u*u-x*x))
@@ -107,7 +113,8 @@ export function solveLeg(hip,knee,ankle,target,fallback,straight=.012){
 function bend(f,p,shift,task){
  const {foot:i,target,rot}=task
  const [hip,knee,ankle]=[i-2,i-1,i].map(j=>p.h[j].clone().add(shift))
- const {pole,thigh,shin}=solveLeg(hip,knee,ankle,target,task.pole||new V(0,0,1).applyQuaternion(p.r[1]))
+ const {pole,thigh,shin}=solveLeg(hip,knee,ankle,target,task.pole||new V(0,0,1).applyQuaternion(p.r[1]),undefined,
+   task.limit&&new V(0,0,1).applyQuaternion(rot))
  task.pole=pole
  const r1=thigh.multiply(p.r[i-2]),r2=shin.multiply(p.r[i-1])
  const local=[p.r[1].clone().invert().multiply(r1),r1.invert().multiply(r2),r2.invert().multiply(rot)]
@@ -150,7 +157,7 @@ export function stabilize(clip,frames,state,fk){
    shift.multiplyScalar(Math.max(...list.map(x=>x.weight)))
    f.hip=new V(...f.hip).add(shift.clone().applyQuaternion(p.r[0].clone().invert())).toArray()
    for(const {task,weight} of list){
-     task.weight=weight
+     task.weight=weight;task.limit=state.limitJoints
      bend(f,p,shift,task)
    }
    tags.set(f,list.map(({task,weight})=>({foot:task.foot,weight})))

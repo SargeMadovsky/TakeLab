@@ -108,3 +108,9 @@ Ren.glb, геометрия манекена, встроенный 2D-персо
 TakeLab 0.3.7. Определение полёта в web/flight.mjs реализовано средствами JavaScript. Коррекция опоры использует существующий решатель в web/plants.mjs и Three.js (см. 2t3-mocap.txt и three.txt). Дополнительные модели и библиотеки не требуются.
 
 TakeLab 0.3.8. Оценка высоты шага и восстановление кратких разрывов опоры в web/plants.mjs используют тот же решатель IK и Three.js (см. 2t3-mocap.txt и three.txt). Новых зависимостей нет. После 0.3.8 этот же решатель используется в web/retarget.mjs для ног целевого рига. Поправка наклона пола в web/tilt.mjs и ограничение коленей в web/limits.mjs написаны для TakeLab на Three.js.
+
+Пределы суставов в web/limits.mjs. Использованы только числа из публикаций, тексты и таблицы в проект не включены.
+- Svenningsen S. и др. Hip motion related to age and sex. Acta Orthop Scand 1989;60(1):97–100. https://actaorthop.org/actao/article/download/28654/33535/82106 — бедро, среднее ± 2 стандартных отклонения у взрослых: сгиб, разгибание, вращение.
+- Roaas A., Andersson G. B. J. Normal range of motion of the hip, knee and ankle joints in male subjects, 30–40 years of age. Acta Orthop Scand 1982;53:205–208. https://actaorthop.org/actao/article/download/22566/26493/71068 — приведение бедра, сгиб колена, тыльный сгиб стопы.
+- NASA-STD-3000 в изложении FAA Human Factors Design Standard, глава 14, таблица 14.3.3.2.1. https://hf.tc.faa.gov/hfds/download-hfds/hfds_pdfs/Ch14_Anthropometry_and_biomechanics_Oct2009.pdf — 95-й процентиль: отведение бедра, подошвенный сгиб, локоть, шея.
+- Osternig L. R. и др., 1980 — полный размах вращения голени около 57–59° при согнутом колене. Число взято из аннотации в поисковой выдаче, полный текст не проверялся. В TakeLab 59° допускаются в каждую сторону: нейтральное положение по видео неизвестно, часть поворота даёт стопа. Это намеренно мягкий предел.

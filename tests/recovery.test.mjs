@@ -37,8 +37,8 @@ test('Пропуск в вершине прыжка — восстановлен
  for(const f of d.frames)assert.ok(fk(f).r.every(q=>Math.abs(q.length()-1)<1e-6))
 })
 test('Концы, длинные пропуски, резкая смена места и опора рук защищены',async()=>{
- for(const missing of [[0,1,10,11],[2,3,4,5,6,7,8],[]]){
-   const c=trajectory(missing),d=await recover(c)
+ for(const [missing,fps] of [[[0,1,10,11],30],[[2,3,4,5,6,7,8],13],[[],30]]){
+   const c={...trajectory(missing),fps},d=await recover(c)
    assert.deepEqual(d.recovery.gaps,[])
    assert.deepEqual(d.frames,c.frames)
  }
@@ -48,6 +48,17 @@ test('Концы, длинные пропуски, резкая смена ме�
  const roll=trajectory([5])
  roll.analysis={a:0,b:10,on:2,off:7,d:1,length:.14}
  assert.deepEqual((await recover(roll)).recovery.gaps,[])
+})
+test('Пропуск до полусекунды — форма движения ближе к исходной, чем прямая',async()=>{
+ const pad=Array(9).fill(trajectory().samples[0])
+ const jump=missing=>solve([...pad,...trajectory(missing).samples],1,30,'flight',4)
+ const c=jump([2,3,4,5,6,7,8]),d=await recover(c),truth=jump([])
+ assert.deepEqual(recoveredIndices(d.recovery),[11,12,13,14,15,16,17])
+ const error=x=>x.frames.slice(11,18).reduce((s,f,i)=>s+Math.abs(f.hip[1]-truth.frames[i+11].hip[1]),0)
+ assert.ok(error(d)<error(c)*.8,error(d)+' '+error(c))
+ assert.ok(d.frames.slice(11,18).every(f=>f.score===0))
+ const slow={...c,fps:13}
+ assert.throws(()=>applyRecovery(slow,d.recovery))
 })
 test('Одинаковые кадры при высокой частоте, отчёт о части клипа, пропуски и отбраковка',async()=>{
  const c=trajectory([4,5,6])

@@ -121,6 +121,28 @@ with sync_playwright() as p:
     open_take(EX/'Jab_01.take.json')
     assert not page.is_checked('#limitKnees')
     print('Knee limit, saved project and reset OK',flush=True)
+    twisted=json.loads((EX/'Jab_01.take.json').read_text(encoding='utf8'))
+    for f in twisted['frames'][30:60]:
+        f['rot'][12]=[0,1,0,0]
+    (out/'twisted.take.json').write_text(json.dumps(twisted))
+    open_take(out/'twisted.take.json')
+    assert not page.is_checked('#limitJoints')
+    wrong=json.loads(download('motion','joints-off.json').read_text())
+    assert 'beyondJointLimits' not in json.loads(download('qa','joints-off-qa.json').read_text())
+    reveal('#limitJoints')
+    page.check('#limitJoints')
+    assert page.is_disabled('#limitKnees')
+    held=json.loads(download('motion','joints-on.json').read_text())
+    assert held['frames'][45]!=wrong['frames'][45] and held['frames'][10]==wrong['frames'][10]
+    assert json.loads(download('qa','joints-on-qa.json').read_text())['beyondJointLimits']==[]
+    saved=json.loads(download('save','joints.take.json').read_text())
+    assert saved['state']['limitJoints'] is True and saved['frames']==twisted['frames']
+    open_take(out/'joints.take.json')
+    assert page.is_checked('#limitJoints')
+    assert json.loads(download('motion','joints-again.json').read_text())==held
+    open_take(EX/'Jab_01.take.json')
+    assert not page.is_checked('#limitJoints') and page.is_enabled('#limitKnees')
+    print('Joint limits, report, saved project and reset OK',flush=True)
     page.click('#next')
     assert '0001' in page.inner_text('#time')
     page.click('[data-open=settings1]')
@@ -320,7 +342,7 @@ with sync_playwright() as p:
         assert max(img[15][0] for img in seen)>max(img[16][0] for img in seen)
         assert min(img[27][0]-img[28][0] for img in seen)>.15
     if not take.get('analysis'):
-        assert take['state']['autoPlant'] and take['state']['adaptive'] and take['state']['limitKnees']
+        assert take['state']['autoPlant'] and take['state']['adaptive'] and take['state']['limitKnees'] and take['state']['limitJoints']
         print('Contacts',page.inner_text('#plantInfo'),flush=True)
     download('motion','capture-motion.json')
     download('qa','capture-qa.json')

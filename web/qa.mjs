@@ -2,6 +2,7 @@ import {bones,fk} from './rig.mjs'
 import {supports} from './plants.mjs'
 import {flightPhase} from './flight.mjs'
 import {recoveredIndices} from './recovery.mjs'
+import {beyondLimits} from './limits.mjs'
 export function review(frames,s,fps,rejected=[],recovery){
 const report={firstSourceFrame:s.a,lastSourceFrame:s.b,fps,total:frames.length,noDetection:[],visibilityBelow065:[],rotationStepsOver45deg:[],feetMinHeightCm:[],plantDriftCm:[]}
 if(s.poseKeys&&s.guided!==false)report.manualPoseKeys=s.poseKeys.map(p=>p.k).filter(k=>k>=s.a&&k<=s.b)
@@ -30,6 +31,8 @@ for(const fix of s.fixes.filter(x=>x.type==='plant')){
  const drift=poses.slice(a-s.a,b-s.a+1).map(p=>p.h[fix.bone].distanceTo(first))
  report.plantDriftCm.push({a,b,bone:bones[fix.bone].name,max:+(Math.max(...drift)*100).toFixed(3)})
 }
+ if(s.limitJoints)report.beyondJointLimits=frames.flatMap((f,k)=>f.score?beyondLimits(poses[k]).map(({bone,excess})=>
+   ({frame:k+s.a,bone:bones[bone].name,excess})):[])
  if(s.autoPlant){
    report.autoPlantDriftCm=[]
    for(const bone of [12,20]){

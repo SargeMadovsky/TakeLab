@@ -4,7 +4,7 @@ import {limbObservations,stabilizeRotations} from './rtm-limbs.mjs'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
 import {canPlant,inSupport,stabilize} from './plants.mjs'
 import {levelFloor} from './tilt.mjs'
-import {limitKnees} from './limits.mjs'
+import {limitJoints,limitKnees} from './limits.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -383,7 +383,7 @@ export function edit(clip,state){
  }
  return x
  })
- if(state.limitKnees)limitKnees(clip,smoothed,fk,k=>keys&&k>=first&&k<=last)
+ if(state.limitJoints||state.limitKnees)(state.limitJoints?limitJoints:limitKnees)(clip,smoothed,fk,k=>keys&&k>=first&&k<=last)
  const result=smoothed.map((x,i)=>{
  x.hip[1]+=lift/100
  for(const c of fixes.filter(c=>c.type==='joint'&&c.a<=i&&c.b>=i)){

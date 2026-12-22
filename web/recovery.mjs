@@ -1,4 +1,6 @@
-// Recover only short holes bracketed by observations. Keep detector scores,
+// Recover only holes bracketed by observations: up to 0.5 s of ordinary motion,
+// where a curve is still closer to the truth than a straight blend, and up to
+// 0.2 s of a roll. Keep detector scores,
 // rejected indices and image samples unchanged, including nulls.
 import {Quaternion,Vector3} from './vendor/three.module.js'
 import {fk} from './rig.mjs'
@@ -12,7 +14,7 @@ const vec=p=>new Vector3().fromArray(p)
 const mix=(x,y,t)=>x+(y-x)*t
 const dist=(p,q)=>Math.hypot(q.x-p.x,q.y-p.y)
 const valid=(c,k)=>c.frames[k]?.score>0&&!!c.samples?.[k]
-const limit=c=>Math.max(1,Math.floor(c.fps*.2))
+const limit=(c,seconds)=>Math.max(1,Math.floor(c.fps*seconds))
 
 // Endpoint derivatives in each channel. Bound excursions, especially when
 // an observation outside the gap is itself a fast or noisy movement.
@@ -65,11 +67,11 @@ function phasePose(frames,k,offset){
 
 function rangeType(c,a,b){
   if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>=c.frames.length||
-     b<=a+1||b-a-1>limit(c)||!valid(c,a)||!valid(c,b))return
+     b<=a+1||b-a-1>limit(c,.5)||!valid(c,a)||!valid(c,b))return
   for(let k=a+1;k<b;k++)if(c.frames[k].score)return
   const roll=c.analysis
   if(roll&&a<=roll.b&&b>=roll.a){
-    if(a>=roll.off+Math.round(.32*(roll.off-roll.on))&&b<=roll.b)return 'phase'
+    if(b-a-1<=limit(c,.2)&&a>=roll.off+Math.round(.32*(roll.off-roll.on))&&b<=roll.b)return 'phase'
     return
   }
   if(!valid(c,a-1)&&!valid(c,b+1))return

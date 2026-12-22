@@ -42,7 +42,7 @@
   <div class="msg" id="engineInfo"></div>
    <label>Частота <select id="fps" aria-label="Частота анализа"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
    <label title="Сверить движение суставов с соседними кадрами при следующем извлечении"><input type="checkbox" id="useFlow" checked>Оптический поток</label>
-  <label title="При следующем извлечении восстановить короткие пропуски между двумя позами. Для кувырка нужен оптический поток."><input type="checkbox" id="useRecovery" checked>Восстанавливать пропуски</label>
+  <label title="При следующем извлечении восстановить пропуски до 0,5 с между двумя позами. Для кувырка нужен оптический поток."><input type="checkbox" id="useRecovery" checked>Восстанавливать пропуски</label>
    <button id="importT3" title="Выберите GLB со скелетом humanoid и при желании его _report.json">Импорт движения 2T3 · GLB</button>
   <input id="t3Files" type="file" accept=".glb,.json" multiple hidden>
   </article>
@@ -67,6 +67,7 @@
   <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
   <label title="Для новых дублей из видео учитывает полёт, приземление и высоту стопы при шаге. Фиолетовая линия между дорожками стоп показывает полёт, салатовая отметка — касание."><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
   <label title="Если из-за ошибки глубины нога сгибается назад, колено поворачивается вокруг линии таз–стопа. Стопа остаётся на месте."><input type="checkbox" id="limitKnees">Не сгибать колени назад</label>
+  <label title="Бёдра, колени, стопы, локти и шея не выходят за наибольшие пределы, измеренные у здоровых взрослых. Включает и запрет обратного сгиба коленей."><input type="checkbox" id="limitJoints">Пределы суставов</label>
   <div id="plantInfo" class="msg" hidden></div>
   <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
   <label for="tilt" title="Плюс — пол на видео поднимается вправо, минус — опускается вправо">Наклон пола <output id="tiltVal"></output></label><input type="range" id="tilt" min="-15" max="15" step="0.5" value="0">

@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Quaternion} from '../web/vendor/three.module.js'
+import {Quaternion,Vector3} from '../web/vendor/three.module.js'
 import {bones,edit,fk} from '../web/rig.mjs'
-import {kneeAngle} from '../web/limits.mjs'
+import {beyondLimits,kneeAngle} from '../web/limits.mjs'
+import {solveLeg} from '../web/plants.mjs'
+import {review} from '../web/qa.mjs'
 
 const turn=(axis,deg)=>new Quaternion().setFromAxisAngle({x:0,y:0,z:0,...axis},deg*Math.PI/180)
 const state={a:0,b:40,smooth:0,lift:0,fixes:[],limitKnees:true}
@@ -73,4 +75,70 @@ test('manual poses and joint edits take priority over the limit',()=>{
  const plain=edit(c,state),fixed=edit(c,{...state,fixes:[fix]})
  const delta=new Quaternion().fromArray(plain[20].rot[11]).invert().multiply(new Quaternion().fromArray(fixed[20].rot[11]))
  assert.ok(Math.abs(2*Math.acos(Math.abs(delta.w))*180/Math.PI-30)<.01)
+})
+// Poses given as local turns of single bones: {bone:[[axis,degrees],…]}.
+const joints={...state,limitKnees:false,limitJoints:true}
+function pose(turns){
+ const c=take(()=>0,()=>0)
+ for(const f of c.frames){
+   f.rot=bones.map((_,i)=>(turns[i]||[]).reduce((r,[axis,deg])=>r.multiply(turn({[axis]:1},deg)),new Quaternion()).toArray())
+ }
+ return c
+}
+test('impossible joints return to their ranges',()=>{
+ const cases={
+   'foot against the knee':[{10:[['x',-30]],11:[['x',60]],12:[['y',120]]},12],
+   'foot backwards on a straight leg':[{20:[['y',-170]]},20],
+   'raised foot':[{12:[['x',-70]]},12],
+   'thigh backwards':[{10:[['x',55]]},10],
+   'thigh across':[{18:[['z',-60]]},18],
+   'knee inwards':[{10:[['y',-90],['x',-20]],11:[['x',40]]},10],
+   'closed knee':[{10:[['x',-90]],11:[['x',175]]},11],
+   'closed elbow':[{8:[['y',-175]]},8],
+   'head backwards':[{5:[['y',150]]},5]
+ }
+ for(const [name,[turns,bone]] of Object.entries(cases)){
+   const c=pose(turns),raw=structuredClone(c),fixed=edit(c,joints)
+   assert.ok(beyondLimits(fk(c.frames[20])).some(x=>x.bone===bone),name)
+   for(const f of fixed){
+     assert.deepEqual(beyondLimits(fk(f)),[],name)
+     assert.ok(f.rot.every(r=>Math.abs(Math.hypot(...r)-1)<1e-8),name)
+   }
+   assert.deepEqual(c,raw)
+ }
+})
+test('a hip limit turns the pelvis, not the thighs or the trunk',()=>{
+ const c=pose({10:[['x',50]]}),p=fk(c.frames[20]),q=fk(edit(c,joints)[20])
+ for(const i of [3,10,11,18,19])assert.ok(p.r[i].angleTo(q.r[i])<1e-6,i)
+ assert.ok(p.r[1].angleTo(q.r[1])>.2)
+})
+test('strong but possible poses stay unchanged',()=>{
+ const poses=[
+   {10:[['x',-120]],11:[['x',140]],18:[['x',-120]],19:[['x',140]],12:[['x',-20]],20:[['x',-20]]},
+   {10:[['z',50]],8:[['y',-150]],5:[['y',80]]},
+   {10:[['x',-140]],18:[['x',20]]},
+   {12:[['y',70]],20:[['y',-70]]},
+   {10:[['x',-90]],11:[['x',90]],12:[['x',60]]}
+ ]
+ for(const turns of poses){
+   const c=pose(turns)
+   assert.deepEqual(beyondLimits(fk(c.frames[0])),[])
+   assert.deepEqual(edit(c,joints),edit(c,{...joints,limitJoints:undefined}))
+ }
+})
+test('the report lists only frames outside the ranges',()=>{
+ const c=pose({12:[['x',-70]]}),s={...joints,a:3}
+ assert.deepEqual(review(edit(c,s).slice(3),s,30).beyondJointLimits,[])
+ const fix={type:'joint',bone:12,a:20,b:20,deg:[-40,0,0]},fixed={...s,fixes:[fix]}
+ const list=review(edit(c,fixed).slice(3),fixed,30).beyondJointLimits
+ assert.deepEqual(list.map(x=>[x.frame,x.bone]),[[20,bones[12].name]])
+ assert.equal(review(c.frames,state,30).beyondJointLimits,undefined)
+})
+test('the knee of a planted foot stays within its rotation from the toe',()=>{
+ const v=(...x)=>new Vector3(...x)
+ for(const deg of [-150,-80,-30,30,80,150]){
+   const toe=v(0,0,1).applyAxisAngle(v(0,1,0),deg*Math.PI/180)
+   const {pole}=solveLeg(v(0,.9,0),v(0,.46,.1),v(0,.04,0),v(0,.08,0),v(0,0,1),.012,toe.clone())
+   assert.ok(Math.abs(pole.angleTo(toe)*180/Math.PI-Math.min(59,Math.abs(deg)))<1e-3,deg)
+ }
 })
