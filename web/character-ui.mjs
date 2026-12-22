@@ -20,7 +20,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
   $('grid').onchange=e=>stage.grid(e.target.checked)
   $('background').oninput=e=>$('stage').style.background=e.target.value
   $('fit').onclick=()=>stage.fit(true)
-  for(const id of ['surface','alignLimbs','lockFeet'])$(id).onchange=()=>{pause();refresh()}
+  for(const id of ['surface','alignLimbs','lockFeet','calibrateArms'])$(id).onchange=()=>{pause();refresh()}
   $('mapping').onclick=()=>{pause();dialog.showModal()}
   $('closeMap').onclick=()=>dialog.close()
   $('autoMap').onclick=()=>{map=autoMap(model.joints);refresh()}
@@ -75,9 +75,11 @@ export function characterUI(stage,{status,save,pause,motion}) {
       message=count+' из '+bones.length+' костей. '
       if (ready) {
         try {
-          solver=createRetarget(mapped,{contactModel:$('surface').checked?model:null,align:$('alignLimbs').checked,lockFeet:$('lockFeet').checked})
+          solver=createRetarget(mapped,{contactModel:$('surface').checked?model:null,align:$('alignLimbs').checked,lockFeet:$('lockFeet').checked,calibrateArms:$('calibrateArms').checked})
           message+='Масштаб движения ×'+Number(solver.scale.toPrecision(4))+'.'
-          if (!solver.tPose) message+=' Руки вне T-позы. Для A-позы возможна ошибка углов, нужна калибровка в 3D-редакторе.'
+          if (solver.calibrated) message+=' Руки приведены к T-позе.'
+          else if (!solver.tPose) message+=' Руки вне T-позы, возможна ошибка углов. '+
+            ($('calibrateArms').checked?'Калибровка не подходит, исправьте исходную позу в 3D-редакторе.':'Включите «Калибровать A-позу».')
           if (states.includes('ambiguous')) message+=' Проверьте неоднозначные кости.'
         } catch(error) {message+=error.message}
       } else message+=states.includes('conflict')?'Исправьте конфликты.':'Назначьте обязательные кости.'
@@ -85,14 +87,15 @@ export function characterUI(stage,{status,save,pause,motion}) {
       $('mapStatus').className=solver?'':'error'
     }
     $('stats').textContent=model?'Костей '+model.joints.length+'  ·  Мешей '+model.meshes+'  ·  С привязкой '+model.skinned:
-      pending?'Выберите GLB из проекта. Профиль проверится при загрузке.':'GLB со встроенными текстурами и скелетом в T-позе.'
+      pending?'Выберите GLB из проекта. Профиль проверится при загрузке.':'GLB со встроенными текстурами и скелетом в T-позе или A-позе.'
     $('modelName').textContent=model?.name??pending?.name??'Выбрать GLB'
     $('mapping').querySelector('span').textContent='Кости'+(model?.skinned?'  '+inspectMap(model.joints,map).states.filter(s=>s==='ok').length+'/22':'')
     $('diagnosis').textContent=message
-    $('diagnosis').className='msg '+(!solver?'error':solver.tPose?'good':'warn')
+    $('diagnosis').className='msg '+(!solver?'error':solver.tPose||solver.calibrated?'good':'warn')
     $('retarget').hidden=!model
     $('mapping').disabled=!model?.skinned
     $('alignLimbs').disabled=$('lockFeet').disabled=$('surface').disabled=!model?.skinned
+    $('armsRow').hidden=!solver||solver.tPose
     $('contactHint').hidden=!$('surface').checked
     $('unload').disabled=!model&&!pending
     for (const option of mode.options) {
@@ -112,7 +115,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
     pending=null
     map=model?autoMap(model.joints):null
     $('surface').checked=!!model?.skinned&&autoContact
-    $('alignLimbs').checked=$('lockFeet').checked=true
+    $('alignLimbs').checked=$('lockFeet').checked=$('calibrateArms').checked=true
     let message=model?'Модель загружена':'Стандартный манекен'
     if (model && stored?.profile) {
       try {
@@ -120,6 +123,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
         $('surface').checked=stored.surface===true
         $('alignLimbs').checked=stored.alignLimbs!==false
         $('lockFeet').checked=stored.lockFeet===true
+        $('calibrateArms').checked=stored.calibrateArms===true
         message='Профиль проекта восстановлен'
       } catch {
         message='Профиль проекта несовместим. Выполнено новое автоматическое сопоставление.'
@@ -183,7 +187,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
   return {
     builtin,
     project() {
-      return model?{version:1,name:model.name,builtin:model.builtin,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,lockFeet:$('lockFeet').checked,profile:model.skinned?profile(model,map):undefined}:pending
+      return model?{version:1,name:model.name,builtin:model.builtin,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,lockFeet:$('lockFeet').checked,calibrateArms:$('calibrateArms').checked,profile:model.skinned?profile(model,map):undefined}:pending
     },
     capture(contact) {
       if(contact||autoContact){

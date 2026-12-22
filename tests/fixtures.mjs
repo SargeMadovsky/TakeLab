@@ -19,6 +19,13 @@ import {pathToFileURL} from 'node:url'
 const V=T.Vector3,Q=T.Quaternion,M=T.Matrix4
 export function fixture(kind='standard',texture=true) {
   const long=kind==='long', axes=kind==='axes', plain=kind==='static'
+  // The standard rig with arms 45 degrees down and elbows bent forward by 20.
+  const bend=i=>{
+    const k=i>=14?i-8:i, s=i>=14?1:-1, q=new Q()
+    if(kind!=='apose'||k<7||k>9)return q
+    q.setFromAxisAngle(new V(0,0,1),s*Math.PI/4)
+    return k===7?q:q.multiply(new Q().setFromAxisAngle(new V(0,1,0),s*Math.PI/9))
+  }
   const yaw=new Q().setFromAxisAngle(new V(0,1,0),axes?1.23:0)
   const units=axes?100:1
   const nodes=[{name:'Armature',rotation:yaw.toArray(),scale:Array(3).fill(1/units),children:[]}]
@@ -53,8 +60,9 @@ export function fixture(kind='standard',texture=true) {
       if(k>=10)head.y=k<=12?.085+(b.head[1]-.085)*1.2:b.head[1]
       if(k>=7&&k<=9)head.x=Math.sign(head.x)*(.19+(Math.abs(head.x)-.19)*1.35)
     }
+    if(kind==='apose'&&i)head.sub(new V(...bones[b.parent].head)).applyQuaternion(bend(b.parent)).add(heads[b.parent])
     heads.push(head)
-    const axis=axes?new Q().setFromEuler(new T.Euler(i*.5,.72,i*.27)):new Q()
+    const axis=axes?new Q().setFromEuler(new T.Euler(i*.5,.72,i*.27)):bend(i)
     axesQ.push(axis)
     if (long&&i===0) continue
     const p=b.parent
@@ -79,12 +87,12 @@ export function fixture(kind='standard',texture=true) {
     const dir=new V(...bones[i].tail).sub(new V(...bones[i].head))
     if(long&&[7,8].includes(k))dir.multiplyScalar(1.35)
     if(long&&[10,11].includes(k))dir.multiplyScalar(1.2)
-    const center=h.clone().addScaledVector(dir,.5)
+    const q=bend(i).multiply(new Q().setFromUnitVectors(new V(0,1,0),dir.clone().normalize()))
+    const center=h.clone().addScaledVector(dir.applyQuaternion(bend(i)),.5)
     const r=[0,.125,.115,.16,.054,.106,.065,.061,.052,.068,.083,.064,.06,.05][k]
     const color=[1,4,6,9,12,13].includes(k)?0x304560:i<6?0xe1e6f0:i<14?0xff8651:0x50c4e9
-    const q=new Q().setFromUnitVectors(new V(0,1,0),dir.clone().normalize())
     add(new T.SphereGeometry(1,12,8),i,color,center,[r,dir.length()*.5+r*.38,r*(k<4?.72:1)],q)
-    add(new T.SphereGeometry(1,8,6),i,0x273847,h,[r*.6,r*.6,r*.6])
+    add(new T.SphereGeometry(1,8,6),i,0x273847,h,[r*.6,r*.6,r*.6],bend(i))
     if(i===5) {
       add(new T.SphereGeometry(1,16,8),i,0x182944,center.clone().add(new V(0,.01,.07)),[.1,.05,.061])
       add(new T.BoxGeometry(),i,0x52e9ed,center.clone().add(new V(0,.01,.13)),[.066,.013,.01])
@@ -133,6 +141,6 @@ export function fixture(kind='standard',texture=true) {
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const dir=process.argv[2]||'examples/characters'
   mkdirSync(dir,{recursive:true})
-  for(const name of ['standard','long','axes','static'])
+  for(const name of ['standard','long','axes','apose','static'])
     writeFileSync(join(dir,name+'.glb'),new Uint8Array(await fixture(name).arrayBuffer()))
 }

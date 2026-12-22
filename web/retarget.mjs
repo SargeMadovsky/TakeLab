@@ -13,7 +13,7 @@ function checkScale(matrix) {
 }
 
 // All cached matrices are in the original glTF scene, independent of camera and display offsets.
-export function createRetarget(mapped,{contactModel=null,align=true,lockFeet=false}={}) {
+export function createRetarget(mapped,{contactModel=null,align=true,lockFeet=false,calibrateArms=false}={}) {
   const point=i=>new Vector3().setFromMatrixPosition(mapped[i].world)
   const line=(a,b)=>point(b).sub(point(a))
   const up=line(1,5).normalize(), left=line(15,7).normalize()
@@ -36,6 +36,21 @@ export function createRetarget(mapped,{contactModel=null,align=true,lockFeet=fal
     const rest=line(i,i+1).normalize()
     const canonical=new Vector3(...bones[i+1].head).sub(new Vector3(...bones[i].head)).normalize().applyQuaternion(basis)
     if(rest.dot(canonical)>.94)correction[i].setFromUnitVectors(rest,canonical)
+  }
+  // Bring the arms of an A-pose to the T-pose the way an animator would, first
+  // the whole arm at the shoulder, then the elbow. This keeps the arm twist.
+  const arms=calibrateArms&&!tPose?[7,15].map(i=>{
+    const side=left.clone().multiplyScalar(i<14?1:-1)
+    const upper=line(i,i+1).normalize(),raise=new Quaternion().setFromUnitVectors(upper,side)
+    const lower=line(i+1,i+2).normalize().applyQuaternion(raise)
+    return {i,raise,straighten:new Quaternion().setFromUnitVectors(lower,side).multiply(raise),
+      reach:Math.min(upper.dot(side),lower.dot(side))}
+  }):[]
+  // Arms crossed, folded or behind the back have no reliable shortest turn.
+  const calibrated=arms.length>0&&arms.every(a=>a.reach>-.3)
+  if(calibrated)for(const {i,raise,straighten} of arms){
+    correction[i].copy(raise)
+    correction[i+1].copy(straighten)
   }
   for(const i of [9,17])correction[i].copy(correction[i-1])
   const source=bones.map(()=>new Quaternion()), delta=bones.map(()=>new Quaternion())
@@ -149,5 +164,5 @@ export function createRetarget(mapped,{contactModel=null,align=true,lockFeet=fal
     }
     subdivide(a[0].position,b[0].position,0,1,1)
   }
-  return {scale,tPose,basis,slots,apply,sample,refineContact:height?refineContact:null}
+  return {scale,tPose,calibrated,basis,slots,apply,sample,refineContact:height?refineContact:null}
 }

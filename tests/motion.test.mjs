@@ -116,6 +116,47 @@ for (const kind of ['standard','long','axes']) test(kind+' motion, profile, roun
   assert.ok(rig.scene.getObjectByName(mapped[9].node.name))
   model.dispose()
 })
+test('arms of an A-pose rig follow the T-pose rig after calibration, also after GLB import',async()=>{
+  const map=model=>inspectMap(model.joints,autoMap(model.joints)).mapped
+  const model=await load('apose'),straight=await load('standard')
+  const mapped=map(model),expected=map(straight)
+  const reference=createRetarget(expected),raw=createRetarget(mapped)
+  const solver=createRetarget(mapped,{calibrateArms:true})
+  assert.ok(!raw.tPose && !raw.calibrated && !solver.tPose && solver.calibrated)
+  const compare=(node,mesh,pose)=>{
+    let worst=0
+    frames.forEach((f,k)=>{
+      reference.apply(f)
+      straight.scene.updateMatrixWorld(true)
+      pose(f,k)
+      for(const i of [8,9,16,17])worst=Math.max(worst,node(i).getWorldPosition(new Vector3()).distanceTo(pos(expected[i])))
+      for(let v=0;v<skin(mesh).geometry.attributes.position.count;v+=97)
+        worst=Math.max(worst,vertex(mesh,v).distanceTo(vertex(straight.scene,v)))
+    })
+    return worst
+  }
+  const own=s=>compare(i=>mapped[i].node,model.scene,f=>{s.apply(f);model.scene.updateMatrixWorld(true)})
+  assert.ok(own(raw)>.3)
+  assert.ok(own(solver)<1e-5)
+  // A T-pose needs no calibration, crossed arms have no reliable one.
+  const plain=createRetarget(expected,{calibrateArms:true})
+  assert.ok(!plain.calibrated)
+  const turns=s=>s.sample(frames[42]).map(x=>x.rotation.toArray())
+  assert.deepEqual(turns(plain),turns(reference))
+  const crossed=mapped.map((j,i)=>i===17?{...j,world:j.world.clone().setPosition(pos(mapped[8]))}:j)
+  assert.ok(!createRetarget(crossed,{calibrateArms:true}).calibrated)
+  model.reset()
+  const bytes=await (await exportGLB(model,solver,frames,clip.fps,'apose')).arrayBuffer()
+  const gltf=await new GLTFLoader().parseAsync(bytes,'')
+  const mixer=new AnimationMixer(gltf.scene)
+  const action=mixer.clipAction(gltf.animations[0])
+  action.setLoop(LoopOnce,1);action.clampWhenFinished=true;action.play()
+  assert.ok(compare(i=>gltf.scene.getObjectByName(mapped[i].node.name),gltf.scene,(f,k)=>{
+    mixer.setTime(k/clip.fps)
+    gltf.scene.updateMatrixWorld(true)
+  })<1e-5)
+  model.dispose();straight.dispose()
+})
 test('ambiguous names, hierarchy and collisions',async()=>{
   const {joints}=await load('standard')
   const extra={name:'namespace|DEF-upper_arm.L',id:100,node:new Bone()}

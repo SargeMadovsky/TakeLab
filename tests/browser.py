@@ -126,6 +126,18 @@ with sync_playwright() as p:
     open_take(out/'old.take.json')
     page.wait_for_function("!document.querySelector('#lockFeet').checked")
     assert not page.input_value('[aria-label=LeftToes]') and page.is_enabled('#exportModel')
+    assert page.is_hidden('#calibrateArms')
+    model('apose')
+    reveal('#calibrateArms')
+    assert page.is_checked('#calibrateArms') and 'приведены к T-позе' in page.inner_text('#diagnosis')
+    shot('apose')
+    apose=json.loads(download('save','apose.take.json').read_text())
+    assert apose['character']['calibrateArms'] is True
+    del apose['character']['calibrateArms']
+    (out/'old-apose.take.json').write_text(json.dumps(apose))
+    open_take(out/'old-apose.take.json')
+    page.wait_for_function("!document.querySelector('#calibrateArms').checked")
+    assert 'Включите' in page.inner_text('#diagnosis') and page.is_enabled('#exportModel')
     model('static')
     assert page.is_disabled('#mapping') and page.is_disabled('#exportModel')
     assert 'риг' in page.inner_text('#diagnosis')
