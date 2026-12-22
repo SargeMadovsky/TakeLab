@@ -174,7 +174,7 @@ function valid(c,s){
  if(c.recovery!==undefined)checkRecovery(c,c.recovery)
  if(s){
  tiltAngle(s)
- if([s.autoPlant,s.adaptive].some(x=>x!==undefined&&typeof x!=='boolean'))throw Error('Ошибка параметров обработки')
+ if([s.autoPlant,s.adaptive,s.limitKnees].some(x=>x!==undefined&&typeof x!=='boolean'))throw Error('Ошибка параметров обработки')
  const interval=x=>Number.isInteger(x.a)&&Number.isInteger(x.b)&&x.a>=0&&x.a<=x.b&&x.b<c.frames.length
  if(!interval(s)||s.a===s.b||!Number.isInteger(s.smooth)||s.smooth<0||s.smooth>6||!Number.isFinite(s.lift)||!Array.isArray(s.fixes)||s.fixes.length>200||!s.fixes.every(x=>interval(x)&&Number.isInteger(x.bone)&&x.bone>=1&&x.bone<22&&(x.type==='plant'||(x.type==='joint'&&v(x.deg,3)))))throw Error('Ошибка параметров правки')
  }
@@ -184,9 +184,9 @@ function init(c,s){
  recovered=new Set(recoveredIndices(c.recovery))
  $('consent').checked=false
  pause();redo=[];clip=c;st=s||{a:0,b:c.frames.length-1,smooth:c.bones||c.twoT3?0:2,lift:0,stationary:false,fixes:[],
-   adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c)}
+   adaptive:!!c.samples&&!fullSupport(c),autoPlant:!!c.samples&&!fullSupport(c),limitKnees:!!c.samples&&!fullSupport(c)}
  assistant.update(clip,st)
- for(const id of ['adaptive','autoPlant'])$(id).checked=!!st[id]
+ for(const id of ['adaptive','autoPlant','limitKnees'])$(id).checked=!!st[id]
  $('guideSwitch').hidden=!st.poseKeys
  $('guided').checked=!!st.poseKeys&&st.guided!==false
  $('smooth').value=st.smooth;$('lift').value=st.lift;$('stationary').checked=st.stationary;$('raw').checked=false
@@ -230,7 +230,7 @@ $('all').onclick=()=>{pause();st.a=0;st.b=clip.frames.length-1;update()}
 for(const k of ['smooth','lift','stationary'])$(k).oninput=()=>{st.smooth=+$('smooth').value;st.lift=+$('lift').value;st.stationary=$('stationary').checked;update()}
 $('tilt').oninput=$('tiltBody').onchange=()=>{st.tilt=+$('tilt').value;st.tiltBody=$('tiltBody').checked;$('raw').checked=false;update()}
 $('guided').onchange=()=>{st.guided=$('guided').checked;$('raw').checked=false;update()}
-for(const id of ['adaptive','autoPlant'])$(id).onchange=()=>{st[id]=$(id).checked;$('raw').checked=false;update()}
+for(const id of ['adaptive','autoPlant','limitKnees'])$(id).onchange=()=>{st[id]=$(id).checked;$('raw').checked=false;update()}
 $('raw').onchange=()=>{update();if($('raw').checked)status('Просмотр исходной позы. Экспорт всегда включает правки.')}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>stage.view(b.dataset.view))
 $('home').onclick=stage.reset

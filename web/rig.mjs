@@ -4,6 +4,7 @@ import {limbObservations,stabilizeRotations} from './rtm-limbs.mjs'
 import {findRoll,solveRoll,tagSupport} from './roll.mjs'
 import {canPlant,inSupport,stabilize} from './plants.mjs'
 import {levelFloor} from './tilt.mjs'
+import {limitKnees} from './limits.mjs'
 const v=(...x)=>new V(...x), q=()=>new Q(), up=v(0,1,0), right=v(1,0,0)
 export const bones=[]
 function bone(name,parent,head,tail){bones.push({name,parent,head,tail})}
@@ -371,7 +372,7 @@ export function edit(clip,state){
  const raw=state.poseKeys&&state.guided!==false?guidedFrames(source,state.poseKeys):source
  const keys=state.guided!==false&&state.poseKeys
  const first=keys&&keys[0].k,last=keys&&keys.at(-1).k
- const result=raw.map((f,i)=>{
+ const smoothed=raw.map((f,i)=>{
  let x=blend(f,f,0),weight=1
  for(let k=1;k<=smooth;k++)for(const n of [i-k,i+k])if(raw[n]){
  if(keys && (i>=first && i<=last)!==(n>=first && n<=last))continue
@@ -380,6 +381,10 @@ export function edit(clip,state){
  x=adaptive?adaptiveBlend(x,f,raw[n],w/weight,clip.fps,k,clip.samples?.[i]?.image,
    clip.solver===4?clip.samples?.[n]?.image:null):blend(x,raw[n],w/weight)
  }
+ return x
+ })
+ if(state.limitKnees)limitKnees(clip,smoothed,fk,k=>keys&&k>=first&&k<=last)
+ const result=smoothed.map((x,i)=>{
  x.hip[1]+=lift/100
  for(const c of fixes.filter(c=>c.type==='joint'&&c.a<=i&&c.b>=i)){
  const ramp=Math.min(3,Math.ceil((c.b-c.a+1)/2))

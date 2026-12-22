@@ -66,6 +66,7 @@
    <label for="smooth">Сглаживание <output id="smVal"></output></label><input type="range" id="smooth" min="0" max="6" value="2">
   <label title="Уменьшать сглаживание при резком движении"><input type="checkbox" id="adaptive">Сохранять быстрые движения</label>
   <label title="Для новых дублей из видео учитывает полёт, приземление и высоту стопы при шаге. Фиолетовая линия между дорожками стоп показывает полёт, салатовая отметка — касание."><input type="checkbox" id="autoPlant">Автоопора стоп · IK</label>
+  <label title="Если из-за ошибки глубины нога сгибается назад, колено поворачивается вокруг линии таз–стопа. Стопа остаётся на месте."><input type="checkbox" id="limitKnees">Не сгибать колени назад</label>
   <div id="plantInfo" class="msg" hidden></div>
   <label for="lift">Высота таза <output id="hiVal"></output></label><input type="range" id="lift" min="-50" max="50" value="0">
   <label for="tilt" title="Плюс — пол на видео поднимается вправо, минус — опускается вправо">Наклон пола <output id="tiltVal"></output></label><input type="range" id="tilt" min="-15" max="15" step="0.5" value="0">

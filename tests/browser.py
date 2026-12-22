@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import math
 import zipfile
 from playwright.sync_api import sync_playwright
 
@@ -100,6 +101,26 @@ with sync_playwright() as p:
     assert page.input_value('#tilt')=='0' and not page.is_checked('#tiltBody')
     assert json.loads(download('motion','flat-again.json').read_text())==flat
     print('Floor tilt, saved project and reset OK',flush=True)
+    bent=json.loads((EX/'Jab_01.take.json').read_text(encoding='utf8'))
+    for f in bent['frames'][30:60]:
+        f['rot'][10]=[math.sin(math.radians(6)),0,0,math.cos(math.radians(6))]
+        f['rot'][11]=[-math.sin(math.radians(12)),0,0,math.cos(math.radians(12))]
+    (out/'bent.take.json').write_text(json.dumps(bent))
+    open_take(out/'bent.take.json')
+    assert not page.is_checked('#limitKnees')
+    wrong=json.loads(download('motion','knees-off.json').read_text())
+    reveal('#limitKnees')
+    page.check('#limitKnees')
+    knees=json.loads(download('motion','knees-on.json').read_text())
+    assert knees['frames'][45]!=wrong['frames'][45] and knees['frames'][10]==wrong['frames'][10]
+    saved=json.loads(download('save','knees.take.json').read_text())
+    assert saved['state']['limitKnees'] is True and saved['frames']==bent['frames']
+    open_take(out/'knees.take.json')
+    assert page.is_checked('#limitKnees')
+    assert json.loads(download('motion','knees-again.json').read_text())==knees
+    open_take(EX/'Jab_01.take.json')
+    assert not page.is_checked('#limitKnees')
+    print('Knee limit, saved project and reset OK',flush=True)
     page.click('#next')
     assert '0001' in page.inner_text('#time')
     page.click('[data-open=settings1]')
@@ -299,7 +320,7 @@ with sync_playwright() as p:
         assert max(img[15][0] for img in seen)>max(img[16][0] for img in seen)
         assert min(img[27][0]-img[28][0] for img in seen)>.15
     if not take.get('analysis'):
-        assert take['state']['autoPlant'] and take['state']['adaptive']
+        assert take['state']['autoPlant'] and take['state']['adaptive'] and take['state']['limitKnees']
         print('Contacts',page.inner_text('#plantInfo'),flush=True)
     download('motion','capture-motion.json')
     download('qa','capture-qa.json')
