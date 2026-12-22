@@ -11,7 +11,7 @@ button:enabled:hover,select:enabled:hover,summary:hover{background-color:#363a40
 button:active:enabled{background:#464950}
 button[aria-pressed=true],button[aria-expanded=true]{color:var(--lime)}
 :focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
-.prime{background:var(--lime);color:#17200e;font-weight:650}
+.prime,.prime[aria-expanded=true]{background:var(--lime);color:#17200e;font-weight:650}
 .prime:enabled:hover{background:#dffe9f}
 i[data-icon],.ico{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;pointer-events:none}
 .ico{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -70,6 +70,7 @@ article,.pop{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size
 [data-pane]>article{border-top:1px solid var(--line);height:clamp(160px,25dvh,300px);max-height:48%;overflow:auto;background:#1c1f22}
 .wide [data-pane]>article{height:clamp(115px,15dvh,205px)}
 article button,.pop button,article select,.pop select,input[type=number],dialog button,dialog select{background:#272a2f;border-color:#41444b;white-space:normal}
+.pop .prime{background:var(--lime)}
 article input[type=range],article select{width:100%;margin:0}article label select{width:auto;margin-left:auto}
 article output{margin-left:auto}.row>*:not(h3,[data-close]){flex:1;min-width:0}
 .angles label,#conversion .row label{display:grid;grid-template-columns:1fr;gap:4px;font-size:12px;color:var(--soft)}.angles input,#conversion label select{width:100%;color:var(--ink)}
