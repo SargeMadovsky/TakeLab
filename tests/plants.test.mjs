@@ -153,3 +153,31 @@ test('a clear reach survives while a marginal wrist measurement gets smoothed',(
  assert.ok(peak()<.28)
  assert.ok(edit({...c,solver:3},s)[30].rot[16][2]>.54)
 })
+
+test('planted feet of a rig with other proportions stay put, also after GLB import',async()=>{
+ const frames=edit(drifting(),state)
+ const model=await loadCharacter(await fixture('long',false).arrayBuffer(),'long')
+ const {mapped}=inspectMap(model.joints,autoMap(model.joints))
+ const free=createRetarget(mapped),locked=createRetarget(mapped,{lockFeet:true})
+ function slide(node,pose){
+  const points=[12,20].map(()=>[])
+  frames.forEach((f,k)=>{
+   pose(f,k)
+   ;[12,20].forEach((i,n)=>points[n].push(node(i).getWorldPosition(new Vector3())))
+  })
+  return Math.max(...points.flatMap(list=>list.map(p=>p.distanceTo(list[0]))))/free.scale
+ }
+ const own=i=>mapped[i].node
+ assert.ok(slide(own,f=>free.apply(f))>.002)
+ assert.ok(slide(own,f=>locked.apply(f))<.0003)
+ // Frames without supports keep the previous result.
+ const pose=solver=>solver.sample(drifting().frames[20]).map(s=>s.rotation.toArray())
+ assert.deepEqual(pose(locked),pose(free))
+ const bytes=await (await exportGLB(model,locked,frames,30,'lock')).arrayBuffer()
+ const g=await new GLTFLoader().parseAsync(bytes,'')
+ const mixer=new AnimationMixer(g.scene)
+ const action=mixer.clipAction(g.animations[0])
+ action.setLoop(LoopOnce,1);action.clampWhenFinished=true;action.play()
+ assert.ok(slide(i=>g.scene.getObjectByName(own(i).name),(f,k)=>mixer.setTime(k/30))<.0003)
+ model.dispose()
+})

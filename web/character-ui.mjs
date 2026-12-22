@@ -20,7 +20,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
   $('grid').onchange=e=>stage.grid(e.target.checked)
   $('background').oninput=e=>$('stage').style.background=e.target.value
   $('fit').onclick=()=>stage.fit(true)
-  for(const id of ['surface','alignLimbs'])$(id).onchange=()=>{pause();refresh()}
+  for(const id of ['surface','alignLimbs','lockFeet'])$(id).onchange=()=>{pause();refresh()}
   $('mapping').onclick=()=>{pause();dialog.showModal()}
   $('closeMap').onclick=()=>dialog.close()
   $('autoMap').onclick=()=>{map=autoMap(model.joints);refresh()}
@@ -75,7 +75,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
       message=count+' из '+bones.length+' костей. '
       if (ready) {
         try {
-          solver=createRetarget(mapped,{contactModel:$('surface').checked?model:null,align:$('alignLimbs').checked})
+          solver=createRetarget(mapped,{contactModel:$('surface').checked?model:null,align:$('alignLimbs').checked,lockFeet:$('lockFeet').checked})
           message+='Масштаб движения ×'+Number(solver.scale.toPrecision(4))+'.'
           if (!solver.tPose) message+=' Руки вне T-позы. Для A-позы возможна ошибка углов, нужна калибровка в 3D-редакторе.'
           if (states.includes('ambiguous')) message+=' Проверьте неоднозначные кости.'
@@ -92,7 +92,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
     $('diagnosis').className='msg '+(!solver?'error':solver.tPose?'good':'warn')
     $('retarget').hidden=!model
     $('mapping').disabled=!model?.skinned
-    $('alignLimbs').disabled=$('surface').disabled=!model?.skinned
+    $('alignLimbs').disabled=$('lockFeet').disabled=$('surface').disabled=!model?.skinned
     $('contactHint').hidden=!$('surface').checked
     $('unload').disabled=!model&&!pending
     for (const option of mode.options) {
@@ -112,13 +112,14 @@ export function characterUI(stage,{status,save,pause,motion}) {
     pending=null
     map=model?autoMap(model.joints):null
     $('surface').checked=!!model?.skinned&&autoContact
-    $('alignLimbs').checked=true
+    $('alignLimbs').checked=$('lockFeet').checked=true
     let message=model?'Модель загружена':'Стандартный манекен'
     if (model && stored?.profile) {
       try {
         map=restoreProfile(model,stored.profile)
         $('surface').checked=stored.surface===true
         $('alignLimbs').checked=stored.alignLimbs!==false
+        $('lockFeet').checked=stored.lockFeet===true
         message='Профиль проекта восстановлен'
       } catch {
         message='Профиль проекта несовместим. Выполнено новое автоматическое сопоставление.'
@@ -182,7 +183,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
   return {
     builtin,
     project() {
-      return model?{version:1,name:model.name,builtin:model.builtin,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,profile:model.skinned?profile(model,map):undefined}:pending
+      return model?{version:1,name:model.name,builtin:model.builtin,surface:$('surface').checked,alignLimbs:$('alignLimbs').checked,lockFeet:$('lockFeet').checked,profile:model.skinned?profile(model,map):undefined}:pending
     },
     capture(contact) {
       if(contact||autoContact){

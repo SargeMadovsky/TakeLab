@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Matrix4,Matrix3} from './vendor/three.module.js'
-import {bones} from './rig.mjs'
+import {bones,fk} from './rig.mjs'
+import {plants,solveLeg} from './plants.mjs'
 import {handSupport} from './roll.mjs'
 import {clearance} from './flight.mjs'
 import {floorSampler} from './contact.mjs'
@@ -12,7 +13,7 @@ function checkScale(matrix) {
 }
 
 // All cached matrices are in the original glTF scene, independent of camera and display offsets.
-export function createRetarget(mapped,{contactModel=null,align=true}={}) {
+export function createRetarget(mapped,{contactModel=null,align=true,lockFeet=false}={}) {
   const point=i=>new Vector3().setFromMatrixPosition(mapped[i].world)
   const line=(a,b)=>point(b).sub(point(a))
   const up=line(1,5).normalize(), left=line(15,7).normalize()
@@ -56,6 +57,38 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
   const vertical=up.clone().applyMatrix3(slots[0].vectorInv)
   const lateral=left.clone().applyMatrix3(slots[0].vectorInv)
   const anchors=new WeakMap()
+  // Feet of a rig with other proportions slide during a support. Follow the
+  // source ankle instead, keeping the stance of the rig in the neutral pose.
+  const segment=(a,b)=>line(a,b).applyQuaternion(correction[a])
+  const neutral=point(1).sub(new Vector3(...bones[1].head).multiplyScalar(scale).applyQuaternion(basis))
+  const stance=new Map([12,20].map(i=>{
+    const source=new Vector3(...bones[i].head).sub(new Vector3(...bones[1].head)).multiplyScalar(scale).applyQuaternion(basis)
+    return [i,line(1,i-2).add(segment(i-2,i-1)).add(segment(i-1,i)).sub(source)]
+  }))
+  function lock(frame){
+    const planted=plants(frame)
+    if(!planted.length)return
+    const {h}=fk(frame)
+    const pelvis=mapped[0]?line(0,1).add(hip).applyQuaternion(delta[0]).add(root).add(point(0)):point(1).add(hip)
+    for(const {foot:i,weight} of planted){
+      const top=line(1,i-2).applyQuaternion(delta[1]).add(pelvis)
+      const knee=line(i-2,i-1).applyQuaternion(delta[i-2]).add(top)
+      const ankle=line(i-1,i).applyQuaternion(delta[i-1]).add(knee)
+      // A locked foot has a constant heading, so the stance offset is constant.
+      const side=left.clone().applyQuaternion(delta[i])
+      side.addScaledVector(up,-side.dot(up)).normalize()
+      const offset=stance.get(i)
+      const target=h[i].clone().multiplyScalar(scale).applyQuaternion(basis).add(neutral)
+        .addScaledVector(up,offset.dot(up)).addScaledVector(side,offset.dot(left))
+        .addScaledVector(side.clone().cross(up),offset.dot(forward))
+      // Tolerances are in metres of the TakeLab skeleton. Its knees already have
+      // a stable direction, use the fallback for a fully straight leg only.
+      const {thigh,shin}=solveLeg(...[top,knee,ankle,ankle.clone().lerp(target,weight)].map(v=>v.divideScalar(scale)),
+        forward.clone().applyQuaternion(delta[1]),.0001)
+      delta[i-2].premultiply(thigh)
+      delta[i-1].premultiply(shin)
+    }
+  }
   function sample(frame) {
     const contact=height&&handSupport.get(frame)
     if(contact&&!anchors.has(contact.reference))anchors.set(contact.reference,place(contact.reference).hands)
@@ -75,6 +108,7 @@ export function createRetarget(mapped,{contactModel=null,align=true}={}) {
     root.fromArray(frame.root).multiplyScalar(scale).applyQuaternion(basis)
     hip.fromArray(frame.hip).multiplyScalar(scale).applyQuaternion(basis)
     if (!mapped[0]) hip.add(pivot).applyQuaternion(delta[0]).sub(pivot).add(root)
+    if (lockFeet) lock(frame)
     for (const s of slots) {
       // The actual parent inherits the nearest driven ancestor's world delta.
       const q=s.rotation.copy(s.parentInv)

@@ -108,8 +108,13 @@ with sync_playwright() as p:
     page.wait_for_function("!document.querySelector('#exportModel').disabled")
     page.select_option('[aria-label=LeftToes]','')
     page.click('#closeMap')
+    reveal('#lockFeet')
+    assert page.is_checked('#lockFeet')
     project=download('save','long.take.json')
-    assert json.loads(project.read_text())['character']['profile']['bones']['LeftToes'] is None
+    saved=json.loads(project.read_text())
+    assert saved['character']['profile']['bones']['LeftToes'] is None and saved['character']['lockFeet'] is True
+    del saved['character']['lockFeet']
+    (out/'old.take.json').write_text(json.dumps(saved))
     reveal('#unload')
     page.click('#unload')
     assert page.input_value('#mode')=='dummy'
@@ -117,6 +122,10 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#modelName').textContent==='long.glb'")
     model('long')
     assert not page.input_value('[aria-label=LeftToes]')
+    assert page.is_checked('#lockFeet')
+    open_take(out/'old.take.json')
+    page.wait_for_function("!document.querySelector('#lockFeet').checked")
+    assert not page.input_value('[aria-label=LeftToes]') and page.is_enabled('#exportModel')
     model('static')
     assert page.is_disabled('#mapping') and page.is_disabled('#exportModel')
     assert 'риг' in page.inner_text('#diagnosis')

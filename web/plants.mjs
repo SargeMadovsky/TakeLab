@@ -8,7 +8,9 @@ const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
 const project=(v,n)=>v.addScaledVector(n,-v.dot(n))
 const arc=(a,b)=>new Q().setFromUnitVectors(a.normalize(),b.normalize())
 const tags=new WeakMap()
-export const supports=f=>tags.get(f)||[]
+// Locked feet with their fade weights, including the ramps around a support.
+export const plants=f=>tags.get(f)||[]
+export const supports=f=>plants(f).filter(x=>x.weight===1).map(x=>x.foot)
 export const inSupport=(clip,k)=>!!clip.analysis&&k>=clip.analysis.a&&k<=clip.analysis.b
 // Earlier projects applied the floor to the entire take. For new captures
 // keep normal processing outside the detected support, including jumps.
@@ -82,25 +84,31 @@ function segments(clip,frames,poses,foot,fixes,lift){
  return out
 }
 
-function bend(f,p,shift,task){
- const {foot:i,target,rot}=task
- const hip=p.h[i-2].clone().add(shift),knee=p.h[i-1].clone().add(shift),ankle=p.h[i].clone().add(shift)
+// World rotations of the thigh and shin that bring the ankle to the target.
+export function solveLeg(hip,knee,ankle,target,fallback,straight=.012){
  const upper=delta(knee,hip), lower=delta(ankle,knee)
  const u=upper.length(),l=lower.length(),e=delta(target,hip)
  const d=Math.min(u+l,Math.max(Math.abs(u-l)+1e-6,e.length()))
  e.normalize()
  let pole=project(upper.clone(),delta(ankle,hip).normalize())
- if(pole.length()<.012) pole=task.pole?.clone()||new V(0,0,1).applyQuaternion(p.r[1])
+ if(pole.length()<straight) pole=fallback.clone()
  project(pole,e)
  if(pole.length()<1e-6)pole=project(Math.abs(e.z)<.9?new V(0,0,1):new V(1,0,0),e)
- task.pole=pole.normalize()
+ pole.normalize()
  const x=(u*u-l*l+d*d)/(2*d)
  // At full extension roundoff in u²-x² otherwise creates a fictitious bend.
  const bendHeight=u+l-d<=1e-12?0:Math.sqrt(Math.max(0,u*u-x*x))
  const thigh=e.clone().multiplyScalar(x).addScaledVector(pole,bendHeight)
  const turn=arc(upper,thigh.clone())
- const r1=turn.clone().multiply(p.r[i-2])
- const r2=arc(lower.applyQuaternion(turn),e.multiplyScalar(d).sub(thigh)).multiply(turn).multiply(p.r[i-1])
+ return {pole,thigh:turn,shin:arc(lower.applyQuaternion(turn),e.multiplyScalar(d).sub(thigh)).multiply(turn)}
+}
+
+function bend(f,p,shift,task){
+ const {foot:i,target,rot}=task
+ const [hip,knee,ankle]=[i-2,i-1,i].map(j=>p.h[j].clone().add(shift))
+ const {pole,thigh,shin}=solveLeg(hip,knee,ankle,target,task.pole||new V(0,0,1).applyQuaternion(p.r[1]))
+ task.pole=pole
+ const r1=thigh.multiply(p.r[i-2]),r2=shin.multiply(p.r[i-1])
  const local=[p.r[1].clone().invert().multiply(r1),r1.invert().multiply(r2),r2.invert().multiply(rot)]
  local.forEach((q,j)=>{f.rot[i-2+j]=new Q().fromArray(f.rot[i-2+j]).slerp(q.normalize(),task.weight).normalize().toArray()})
 }
@@ -144,7 +152,7 @@ export function stabilize(clip,frames,state,fk){
      task.weight=weight
      bend(f,p,shift,task)
    }
-   tags.set(f,list.filter(x=>x.weight===1).map(x=>x.task.foot))
+   tags.set(f,list.map(({task,weight})=>({foot:task.foot,weight})))
  }
  if(events.length)settle(clip,frames,state,fk,events,lift)
  if(clip.samples&&clip.solver===4&&clip.engine?.stepFloor===1)
