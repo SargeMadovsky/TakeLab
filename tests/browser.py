@@ -242,6 +242,9 @@ with sync_playwright() as p:
     reveal('#mode')
     page.select_option('#mode','character')
     glb=download('exportModel','Jab.glb')
+    download('exportFbx','Jab.fbx')
+    download('exportFbxRig','Jab_rig.fbx')
+    assert '91 кадров' in page.inner_text('#status')
     page.set_input_files('#modelFile',glb)
     page.wait_for_function("document.querySelector('#modelName').textContent==='Jab.glb'")
     assert page.is_enabled('#exportModel')
@@ -357,7 +360,7 @@ with sync_playwright() as p:
     page.click('#unload')
     reveal('#mode')
     page.select_option('#mode','bones')
-    assert page.is_disabled('#exportModel')
+    assert page.is_disabled('#exportModel') and page.is_disabled('#exportFbx') and page.is_disabled('#exportFbxRig')
     if args.two_t3:
         page.set_input_files('#t3Files', [args.two_t3/'test.glb',args.two_t3/'test_report.json'])
         page.wait_for_function("document.querySelector('#source').textContent.includes('с отчётом')")

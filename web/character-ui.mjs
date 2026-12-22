@@ -103,7 +103,7 @@ export function characterUI(stage,{status,save,pause,motion}) {
       option.disabled=({dummy:false,bones:!!model&&!model.skinned,character:!model,overlay:!model?.skinned,
         rest:!model,compare:!solver})[v]
     }
-    $('exportRig').disabled=$('exportModel').disabled=!solver||exporting
+    lockExport()
     stage.attach(model,solver)
     const next=preferred||mode.value
     show(mode.querySelector('[value="'+next+'"]').disabled?(model?'character':'dummy'):next)
@@ -165,25 +165,39 @@ export function characterUI(stage,{status,save,pause,motion}) {
     } finally {$('chooseModel').disabled=false}
   }
 
-  async function bake(withMesh) {
+  function lockExport() {
+    for (const id of ['exportRig','exportModel','exportFbx','exportFbxRig']) $(id).disabled=!solver||exporting
+  }
+
+  async function bake(withMesh,fbx=false) {
     if (!solver||exporting) return
     pause()
     const data=motion()
     exporting=true
-    $('exportRig').disabled=$('exportModel').disabled=true
+    lockExport()
     status('Запись ключей GLB…')
     try {
-      const blob=await exportGLB(model,solver,data.frames,data.fps,data.name,withMesh)
-      save(blob,withMesh?'_character.glb':'_rig.glb',data.name)
+      // Blender builds the bones from the skin, so it always gets the whole model.
+      let blob=await exportGLB(model,solver,data.frames,data.fps,data.name,withMesh||fbx)
+      if (fbx) {
+        status('Blender записывает FBX персонажа…')
+        const r=await fetch(withMesh?'/fbx':'/fbx-rig',{method:'POST',headers:{'X-TakeLab':'1'},body:blob})
+        if (r.status===409) throw Error('Blender занят другим экспортом. Повторите после его завершения.')
+        if (!r.ok) throw Error('Blender не завершил экспорт. Проверьте окно запуска. HTTP '+r.status)
+        blob=await r.blob()
+      }
+      save(blob,(withMesh?'_character':'_rig')+(fbx?'.fbx':'.glb'),data.name)
       status((withMesh?'Персонаж':'Иерархия без меша')+' · '+data.frames.length+' кадров · '+data.fps+' fps')
     } catch(error) {status(error.message,true)}
     finally {
       exporting=false
-      $('exportRig').disabled=$('exportModel').disabled=!solver
+      lockExport()
     }
   }
   $('exportRig').onclick=()=>bake(false)
   $('exportModel').onclick=()=>bake(true)
+  $('exportFbxRig').onclick=()=>bake(false,true)
+  $('exportFbx').onclick=()=>bake(true,true)
   return {
     builtin,
     project() {

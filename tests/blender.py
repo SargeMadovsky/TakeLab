@@ -64,11 +64,47 @@ for name,n,fps in [('Jab',91,30),('short',13,30),('rig',13,30),('capture',13,24)
         assert binary.startswith(old)
 reset()
 bpy.ops.import_scene.gltf(filepath=str(folder/'Jab.glb'))
-check_armature(23,'hand.L')
+glb=check_armature(23,'hand.L')
 # The importer may add a separate Icosphere as a bone display shape.
 mesh=bpy.context.scene.objects['Suit']
 assert mesh.type=='MESH'
 assert any(m.type=='ARMATURE' for m in mesh.modifiers)
 assert len(mesh.vertex_groups)>0 and len(mesh.data.materials)>0
 assert any(tuple(image.size)==(2,2) for image in bpy.data.images)
+def points(objects):
+    graph=bpy.context.evaluated_depsgraph_get()
+    return [o.matrix_world @ v.co for o in objects for v in o.evaluated_get(graph).data.vertices]
+
+def joints():
+    rig,=[o for o in bpy.context.scene.objects if o.type=='ARMATURE']
+    return {b.name:rig.matrix_world @ b.head for b in rig.pose.bones}
+
+def gap(a,b):
+    assert len(a)==len(b)>0
+    return max((x-y).length for x,y in zip(a,b))
+
+bpy.context.scene.frame_set(42)
+skin=points([mesh])
+reset()
+bpy.ops.import_scene.gltf(filepath=str(Path(__file__).resolve().parents[1]/'examples/characters/axes.glb'))
+original=joints()
+for name in ['Jab.fbx','Jab_rig.fbx']:
+    path=str(folder/name)
+    assert str(Path.home()).encode() not in (folder/name).read_bytes()
+    reset()
+    bpy.ops.import_scene.fbx(filepath=path,anim_offset=0)
+    assert gap(glb,check_armature(23,'hand.L'))<.001
+    meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+    if name=='Jab.fbx':
+        bpy.context.scene.frame_set(42)
+        assert gap(skin,points(meshes))<.001
+        assert any(tuple(image.size)==(2,2) for image in bpy.data.images)
+    else:
+        assert not meshes
+    # Without the clip the bones must stand in the original pose of the model.
+    reset()
+    bpy.ops.import_scene.fbx(filepath=path,use_anim=False)
+    pose=joints()
+    assert pose.keys()==original.keys()
+    assert gap([original[k] for k in original],[pose[k] for k in original])<.001
 print('Blender round trip OK')

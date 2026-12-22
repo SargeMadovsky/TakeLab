@@ -16,6 +16,13 @@ node scripts/rebuild.mjs v002.take.json audit_v002
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/bake.py -- audit_v002/Motion.json audit_v002
 ```
 
+GLB персонажа, выгруженный из TakeLab кнопкой «GLB · Модель и движение», можно перевести в FBX без интерфейса. Параметр --rig оставляет только скелет. Существующий выходной файл будет заменён, указывайте новое имя.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/character.py -- Jab_character.glb Jab_character.fbx
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/character.py -- Jab_character.glb Jab_rig.fbx --rig
+```
+
 Опция --resolve заново строит все позы из samples с помощью web/rig.mjs. Ручные изменения массива frames при этом игнорируются. Параметры state применяются снова. Для изменений в самом решателе сохранять отдельную копию исходного кода.
 
 ## Данные v1
